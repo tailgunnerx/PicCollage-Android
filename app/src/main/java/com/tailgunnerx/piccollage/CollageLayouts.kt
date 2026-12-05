@@ -91,10 +91,26 @@ fun computePhotoPlacement(
 }
 
 /**
- * Computes the ideal canvas aspect ratio (W / H) so loaded photos match their cell shapes
- * with minimal or zero cropping.
+ * Independent outer frame and inner column/row gaps (in preview dp or scaled export px).
  */
-fun computeAutoCanvasRatio(cells: List<CellRect>, photoAspects: List<Float?>): Float {
+data class BorderSpacing(
+    val outer: Float = 8f,
+    val horizontal: Float = 8f,
+    val vertical: Float = 8f
+) {
+    fun scaled(factor: Float) = BorderSpacing(outer * factor, horizontal * factor, vertical * factor)
+}
+
+/**
+ * Computes the ideal canvas aspect ratio (W / H) so loaded photos match their cell shapes
+ * with minimal or zero cropping, accounting for outer and inner [spacing].
+ */
+fun computeAutoCanvasRatio(
+    cells: List<CellRect>,
+    photoAspects: List<Float?>,
+    spacing: BorderSpacing = BorderSpacing(0f, 0f, 0f),
+    referenceWidth: Float = 320f
+): Float {
     val logRatios = ArrayList<Double>(cells.size)
     cells.forEachIndexed { i, cell ->
         val pAspect = photoAspects.getOrNull(i) ?: return@forEachIndexed
@@ -106,7 +122,28 @@ fun computeAutoCanvasRatio(cells: List<CellRect>, photoAspects: List<Float?>): F
         }
     }
     if (logRatios.isEmpty()) return 1f
-    return exp(logRatios.average()).toFloat().coerceIn(0.25f, 4f)
+    var r = exp(logRatios.average()).toFloat().coerceIn(0.25f, 4f)
+
+    // Refine canvas ratio so actual pixel cell aspect ratios account for outer & inner spacing.
+    if (spacing.outer > 0f || spacing.horizontal > 0f || spacing.vertical > 0f) {
+        val w = referenceWidth.coerceAtLeast(64f)
+        repeat(3) {
+            val h = w / r
+            val adjustments = ArrayList<Double>(cells.size)
+            cells.forEachIndexed { i, cell ->
+                val pAspect = photoAspects.getOrNull(i) ?: return@forEachIndexed
+                val px = cell.toPx(w, h, spacing)
+                val actualAspect = px.width / px.height.coerceAtLeast(1f)
+                if (actualAspect > 0f && actualAspect.isFinite()) {
+                    adjustments.add(ln((pAspect / actualAspect).toDouble()))
+                }
+            }
+            if (adjustments.isNotEmpty()) {
+                r = (r * exp(adjustments.average()).toFloat()).coerceIn(0.25f, 4f)
+            }
+        }
+    }
+    return r
 }
 
 /**
@@ -125,17 +162,21 @@ data class PxRect(val left: Float, val top: Float, val right: Float, val bottom:
 private const val EDGE_EPS = 0.0005f
 
 /**
- * Converts a fractional cell to pixels. Outer edges get a full [gap] of border,
- * interior edges get half a gap on each side so every gutter is exactly [gap] wide.
+ * Converts a fractional cell to pixels using independent outer, horizontal (column),
+ * and vertical (row) spacing.
  */
-fun CellRect.toPx(width: Float, height: Float, gap: Float): PxRect {
-    val half = gap / 2f
-    val l = if (left <= EDGE_EPS) gap else left * width + half
-    val t = if (top <= EDGE_EPS) gap else top * height + half
-    val r = if (right >= 1f - EDGE_EPS) width - gap else right * width - half
-    val b = if (bottom >= 1f - EDGE_EPS) height - gap else bottom * height - half
+fun CellRect.toPx(width: Float, height: Float, spacing: BorderSpacing): PxRect {
+    val halfH = spacing.horizontal / 2f
+    val halfV = spacing.vertical / 2f
+    val l = if (left <= EDGE_EPS) spacing.outer else left * width + halfH
+    val t = if (top <= EDGE_EPS) spacing.outer else top * height + halfV
+    val r = if (right >= 1f - EDGE_EPS) width - spacing.outer else right * width - halfH
+    val b = if (bottom >= 1f - EDGE_EPS) height - spacing.outer else bottom * height - halfV
     return PxRect(l, t, maxOf(r, l + 1f), maxOf(b, t + 1f))
 }
+
+fun CellRect.toPx(width: Float, height: Float, gap: Float): PxRect =
+    toPx(width, height, BorderSpacing(gap, gap, gap))
 
 enum class CollageType(val displayName: String, val description: String) {
     // 2 photos

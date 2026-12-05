@@ -234,10 +234,14 @@ fun PicCollageApp() {
     var selectedType by remember { mutableStateOf(CollageType.GRID_2X2) }
     val photos = remember { mutableStateListOf<PhotoState?>() }
     var isSaving by remember { mutableStateOf(false) }
-    var borderPx by remember { mutableStateOf(8f) }
+    var outerBorder by remember { mutableStateOf(8f) }
+    var hSpacing by remember { mutableStateOf(8f) }
+    var vSpacing by remember { mutableStateOf(8f) }
+    var linkSpacing by remember { mutableStateOf(true) }
     var borderStyle by remember { mutableStateOf<BorderStyle>(BorderStyle.SolidColor(Color.White)) }
     var previewWidthDp by remember { mutableStateOf(320f) }
 
+    val spacing = BorderSpacing(outerBorder, hSpacing, vSpacing)
     val cells = cellsFor(selectedType, customGrid)
     val requiredCount = cells.size
     val previewBitmaps = List(requiredCount) { photos.getOrNull(it) }
@@ -246,7 +250,7 @@ fun PicCollageApp() {
             if (bmp.height > 0) bmp.width.toFloat() / bmp.height else null
         }
     }
-    val autoRatio = computeAutoCanvasRatio(cells, photoAspects)
+    val autoRatio = computeAutoCanvasRatio(cells, photoAspects, spacing, previewWidthDp)
 
     fun updateSettings(next: AppSettings) {
         val modeChanged = next.scaleMode != settings.scaleMode
@@ -448,7 +452,7 @@ fun PicCollageApp() {
                         cells = cells,
                         photos = previewBitmaps,
                         defaultScaleMode = settings.scaleMode,
-                        borderPx = borderPx,
+                        spacing = spacing,
                         cornerRadius = settings.cornerRadius,
                         borderStyle = borderStyle,
                         customGrid = if (selectedType == CollageType.CUSTOM) customGrid else null,
@@ -539,22 +543,67 @@ fun PicCollageApp() {
 
             Spacer(Modifier.height(8.dp))
 
-            // ── Border & Color Controls ─────────────────────────────────────────
-            Row(
+            // ── Border & Spacing Controls ──────────────────────────────────────
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
             ) {
-                Text("Border:", color = White, fontSize = 14.sp)
-                Spacer(Modifier.width(8.dp))
-                Slider(
-                    value = borderPx,
-                    onValueChange = { borderPx = it },
-                    valueRange = 0f..40f,
-                    modifier = Modifier.weight(1f),
-                    colors = SliderDefaults.colors(thumbColor = Pink500, activeTrackColor = Pink500)
-                )
+                if (linkSpacing) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Border:", color = White, fontSize = 14.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Slider(
+                            value = outerBorder,
+                            onValueChange = {
+                                outerBorder = it
+                                hSpacing = it
+                                vSpacing = it
+                            },
+                            valueRange = 0f..40f,
+                            modifier = Modifier.weight(1f),
+                            colors = SliderDefaults.colors(thumbColor = Pink500, activeTrackColor = Pink500)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Dark700)
+                                .clickable { linkSpacing = false }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text("Split", color = SettingsAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Border & Spacing", color = Subtle, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Pink500.copy(alpha = 0.2f))
+                                .border(1.dp, Pink500, RoundedCornerShape(14.dp))
+                                .clickable {
+                                    hSpacing = outerBorder
+                                    vSpacing = outerBorder
+                                    linkSpacing = true
+                                }
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text("Link All", color = Pink500, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    SpacingSliderRow("Outer", outerBorder) { outerBorder = it }
+                    SpacingSliderRow("Horizontal", hSpacing) { hSpacing = it }
+                    SpacingSliderRow("Vertical", vSpacing) { vSpacing = it }
+                }
             }
             var showColorPicker by remember { mutableStateOf(false) }
 
@@ -697,7 +746,13 @@ fun PicCollageApp() {
                                 .border(2.dp, if (isSel) Pink500 else Color(0x33FFFFFF), RoundedCornerShape(12.dp))
                                 .clickable {
                                     borderStyle = BorderStyle.ThemedPattern(theme)
-                                    if (borderPx < 12f) borderPx = 16f
+                                    if (linkSpacing && outerBorder < 12f) {
+                                        outerBorder = 16f
+                                        hSpacing = 16f
+                                        vSpacing = 16f
+                                    } else if (!linkSpacing && outerBorder < 12f && hSpacing < 12f && vSpacing < 12f) {
+                                        outerBorder = 16f
+                                    }
                                 }
                                 .padding(6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
@@ -745,7 +800,7 @@ fun PicCollageApp() {
                                 cells = cells,
                                 photos = previewBitmaps.filterNotNull().map { it.toPhotoData(settings.scaleMode) },
                                 outputSize = settings.outputSize(autoRatio = autoRatio),
-                                borderPx = borderPx,
+                                spacing = spacing,
                                 cornerRadius = settings.cornerRadius,
                                 previewWidthDp = previewWidthDp,
                                 borderStyle = borderStyle
@@ -866,13 +921,37 @@ fun LayoutThumbnail(cells: List<CellRect>, isSelected: Boolean) {
     }
 }
 
+@Composable
+private fun SpacingSliderRow(label: String, value: Float, onValueChange: (Float) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = White, fontSize = 12.sp, modifier = Modifier.width(70.dp))
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = 0f..40f,
+            modifier = Modifier.weight(1f),
+            colors = SliderDefaults.colors(thumbColor = Pink500, activeTrackColor = Pink500)
+        )
+        Text(
+            "${value.roundToInt()}",
+            color = Subtle,
+            fontSize = 12.sp,
+            modifier = Modifier.width(26.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.End
+        )
+    }
+}
+
 // ─── Live collage preview (same aspect as saved output) ──────────────────────
 @Composable
 fun CollagePreview(
     cells: List<CellRect>,
     photos: List<PhotoState?>,
     defaultScaleMode: PhotoScaleMode,
-    borderPx: Float,
+    spacing: BorderSpacing,
     cornerRadius: Float,
     borderStyle: BorderStyle,
     customGrid: CustomGridState?,
@@ -883,7 +962,9 @@ fun CollagePreview(
         val density = LocalDensity.current
         val wPx = constraints.maxWidth.toFloat()
         val hPx = constraints.maxHeight.toFloat()
-        val gapPx = with(density) { borderPx.dp.toPx() }
+        val spacingPx = with(density) {
+            BorderSpacing(spacing.outer.dp.toPx(), spacing.horizontal.dp.toPx(), spacing.vertical.dp.toPx())
+        }
 
         when (val style = borderStyle) {
             is BorderStyle.SolidColor -> Spacer(Modifier.fillMaxSize().background(style.color))
@@ -896,7 +977,7 @@ fun CollagePreview(
         }
 
         cells.forEachIndexed { i, cell ->
-            val r = cell.toPx(wPx, hPx, gapPx)
+            val r = cell.toPx(wPx, hPx, spacingPx)
             key(i) {
                 PhotoCellBox(
                     state = photos.getOrNull(i),
