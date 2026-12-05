@@ -1,0 +1,2 @@
+• Added independent Outer border, Horizontal spacing (columns), and Vertical spacing (rows) controls with a Split / Link All toggle (#5)
+• Auto Aspect Ratio now accounts for outer and inner spacing so panoramic and multi-photo stacks stay exact (#5)

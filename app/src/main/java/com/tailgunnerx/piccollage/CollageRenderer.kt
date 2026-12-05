@@ -30,7 +30,7 @@ data class PhotoData(
 /**
  * Renders the collage to a Bitmap at [outputSize] and saves it to the gallery.
  *
- * [borderPx] and [cornerRadius] are in preview dp; they're scaled by
+ * [spacing] and [cornerRadius] are in preview dp; they're scaled by
  * `outputWidth / previewWidthDp` so the saved image matches what's on screen.
  */
 suspend fun renderAndSaveCollage(
@@ -38,7 +38,7 @@ suspend fun renderAndSaveCollage(
     cells: List<CellRect>,
     photos: List<PhotoData>,
     outputSize: IntSize = IntSize(1080, 1080),
-    borderPx: Float = 8f,
+    spacing: BorderSpacing = BorderSpacing(),
     cornerRadius: Float = 0f,
     previewWidthDp: Float = 360f,
     borderStyle: BorderStyle = BorderStyle.SolidColor(androidx.compose.ui.graphics.Color.White)
@@ -74,7 +74,7 @@ suspend fun renderAndSaveCollage(
     }
 
     val scale = W / previewWidthDp.coerceAtLeast(1f)
-    val gap = borderPx * scale
+    val scaledSpacing = spacing.scaled(scale)
     val radius = cornerRadius * scale
 
     fun drawPhoto(state: PhotoData, dst: RectF) {
@@ -106,7 +106,7 @@ suspend fun renderAndSaveCollage(
 
     cells.forEachIndexed { i, cell ->
         val photo = photos.getOrNull(i) ?: return@forEachIndexed
-        val r = cell.toPx(W.toFloat(), H.toFloat(), gap)
+        val r = cell.toPx(W.toFloat(), H.toFloat(), scaledSpacing)
         drawPhoto(photo, RectF(r.left, r.top, r.right, r.bottom))
     }
 

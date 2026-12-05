@@ -37,6 +37,12 @@ data class ChangelogEntry(val version: String, val date: String, val notes: Stri
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        version = "1.3",
+        date = "2026-12-05",
+        notes = "• Added independent Outer border, Horizontal spacing (columns), and Vertical spacing (rows) sliders with a Split / Link All toggle (#5)\n" +
+            "• Auto Aspect Ratio now accounts for outer and inner spacing so panoramic and multi-photo stacks stay accurate (#5)"
+    ),
+    ChangelogEntry(
         version = "1.2",
         date = "2026-11-23",
         notes = "• Added Fit Image mode (Fill vs Fit) so full uncropped photos fit cleanly inside any cell, via Settings, the quick pill below the preview, or per-photo cell buttons (#3)\n" +
