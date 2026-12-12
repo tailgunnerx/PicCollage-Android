@@ -241,6 +241,15 @@ fun PicCollageApp() {
     var borderStyle by remember { mutableStateOf<BorderStyle>(BorderStyle.SolidColor(Color.White)) }
     var previewWidthDp by remember { mutableStateOf(320f) }
 
+    // Session-only decorations (not persisted for privacy).
+    var titleDecoration by remember { mutableStateOf(TitleDecoration()) }
+    val stickers = remember { mutableStateListOf<StickerItem>() }
+    var nextStickerId by remember { mutableLongStateOf(1L) }
+    var selectedStickerId by remember { mutableStateOf<Long?>(null) }
+    var isEditingStickers by remember { mutableStateOf(false) }
+    var titleOverflow by remember { mutableStateOf(false) }
+    val decorations = CollageDecorations(titleDecoration, stickers.toList())
+
     val spacing = BorderSpacing(outerBorder, hSpacing, vSpacing)
     val cells = cellsFor(selectedType, customGrid)
     val requiredCount = cells.size
@@ -250,7 +259,13 @@ fun PicCollageApp() {
             if (bmp.height > 0) bmp.width.toFloat() / bmp.height else null
         }
     }
-    val autoRatio = computeAutoCanvasRatio(cells, photoAspects, spacing, previewWidthDp)
+    val autoRatio = computeAutoCanvasRatio(
+        cells = cells,
+        photoAspects = photoAspects,
+        spacing = spacing,
+        referenceWidth = previewWidthDp,
+        hasTitle = titleDecoration.isActive
+    )
 
     fun updateSettings(next: AppSettings) {
         val modeChanged = next.scaleMode != settings.scaleMode
@@ -455,6 +470,31 @@ fun PicCollageApp() {
                         spacing = spacing,
                         cornerRadius = settings.cornerRadius,
                         borderStyle = borderStyle,
+                        decorations = decorations,
+                        isEditingStickers = isEditingStickers,
+                        selectedStickerId = selectedStickerId,
+                        onTitleOverflow = { titleOverflow = it },
+                        onSelectSticker = { selectedStickerId = it },
+                        onUpdateSticker = { id, transform ->
+                            val idx = stickers.indexOfFirst { it.id == id }
+                            if (idx >= 0) stickers[idx] = transform(stickers[idx])
+                        },
+                        onBringStickerToFront = { id ->
+                            val idx = stickers.indexOfFirst { it.id == id }
+                            if (idx in 0 until stickers.lastIndex) {
+                                val item = stickers.removeAt(idx)
+                                stickers.add(item)
+                            }
+                        },
+                        onDeleteSticker = { id ->
+                            stickers.removeAll { it.id == id }
+                            if (selectedStickerId == id) selectedStickerId = null
+                            if (stickers.isEmpty()) isEditingStickers = false
+                        },
+                        onDoneEditingStickers = {
+                            isEditingStickers = false
+                            selectedStickerId = null
+                        },
                         customGrid = if (selectedType == CollageType.CUSTOM) customGrid else null,
                         onAddPhoto = { index ->
                             activeIndexToFill = index
@@ -782,6 +822,41 @@ fun PicCollageApp() {
                 }
             }
 
+            // ── Decorate (Title, Banners, Stickers & Emoji) ──────────────────
+            DecorateDrawer(
+                settings = settings,
+                title = titleDecoration,
+                titleOverflow = titleOverflow,
+                onTitleChange = {
+                    titleDecoration = it
+                    if (!it.isActive) titleOverflow = false
+                },
+                stickers = stickers,
+                isEditingStickers = isEditingStickers,
+                onToggleEditStickers = { editing ->
+                    isEditingStickers = editing
+                    if (!editing) selectedStickerId = null
+                    else if (selectedStickerId == null) selectedStickerId = stickers.lastOrNull()?.id
+                },
+                onAddSticker = { content ->
+                    val offset = (stickers.size % 5 - 2) * 0.04f
+                    val item = StickerItem(
+                        id = nextStickerId++,
+                        content = content,
+                        x = (0.5f + offset).coerceIn(0.15f, 0.85f),
+                        y = (0.5f + offset).coerceIn(0.15f, 0.85f)
+                    )
+                    stickers.add(item)
+                    selectedStickerId = item.id
+                    isEditingStickers = true
+                },
+                onClearStickers = {
+                    stickers.clear()
+                    selectedStickerId = null
+                    isEditingStickers = false
+                }
+            )
+
             } // Close scrollable Column
 
             // ── Action buttons ───────────────────────────────────────────────
@@ -792,6 +867,7 @@ fun PicCollageApp() {
                 // Save collage
                 val canSave = previewBitmaps.all { it != null } && !isSaving
                 val doSave: () -> Unit = {
+                    val snapshotDecorations = CollageDecorations(titleDecoration, stickers.toList())
                     scope.launch {
                         isSaving = true
                         try {
@@ -803,7 +879,8 @@ fun PicCollageApp() {
                                 spacing = spacing,
                                 cornerRadius = settings.cornerRadius,
                                 previewWidthDp = previewWidthDp,
-                                borderStyle = borderStyle
+                                borderStyle = borderStyle,
+                                decorations = snapshotDecorations
                             )
                             withContext(Dispatchers.Main) {
                                 if (uri != null) {
@@ -954,6 +1031,15 @@ fun CollagePreview(
     spacing: BorderSpacing,
     cornerRadius: Float,
     borderStyle: BorderStyle,
+    decorations: CollageDecorations,
+    isEditingStickers: Boolean,
+    selectedStickerId: Long?,
+    onTitleOverflow: (Boolean) -> Unit,
+    onSelectSticker: (Long?) -> Unit,
+    onUpdateSticker: (Long, (StickerItem) -> StickerItem) -> Unit,
+    onBringStickerToFront: (Long) -> Unit,
+    onDeleteSticker: (Long) -> Unit,
+    onDoneEditingStickers: () -> Unit,
     customGrid: CustomGridState?,
     onAddPhoto: (Int) -> Unit,
     onRemovePhoto: (Int) -> Unit
@@ -964,6 +1050,11 @@ fun CollagePreview(
         val hPx = constraints.maxHeight.toFloat()
         val spacingPx = with(density) {
             BorderSpacing(spacing.outer.dp.toPx(), spacing.horizontal.dp.toPx(), spacing.vertical.dp.toPx())
+        }
+        val regions = computeCanvasRegions(wPx, hPx, decorations.hasTitle, spacingPx.outer)
+
+        LaunchedEffect(decorations.title, regions.titleRect) {
+            onTitleOverflow(doesTitleOverflow(regions.titleRect, decorations.title))
         }
 
         when (val style = borderStyle) {
@@ -977,7 +1068,7 @@ fun CollagePreview(
         }
 
         cells.forEachIndexed { i, cell ->
-            val r = cell.toPx(wPx, hPx, spacingPx)
+            val r = cell.toPxIn(regions.photoRect, spacingPx)
             key(i) {
                 PhotoCellBox(
                     state = photos.getOrNull(i),
@@ -993,20 +1084,41 @@ fun CollagePreview(
             }
         }
 
-        // Draggable line handles for the custom grid
-        if (customGrid != null) {
+        // Title & banner above the photo grid
+        if (regions.titleRect != null) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawIntoCanvas { c ->
+                    drawTitleBanner(c.nativeCanvas, regions.titleRect, decorations.title)
+                }
+            }
+        }
+
+        // Stickers & emoji drawn above photos (identical order & coordinates to export)
+        if (decorations.stickers.isNotEmpty()) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawIntoCanvas { c ->
+                    drawStickers(c.nativeCanvas, regions.photoRect, decorations.stickers)
+                }
+            }
+        }
+
+        // Draggable line handles for the custom grid (hidden while editing stickers)
+        if (customGrid != null && !isEditingStickers) {
+            val pr = regions.photoRect
+            val pW = pr.width.coerceAtLeast(1f)
+            val pH = pr.height.coerceAtLeast(1f)
             val handleTouch = 28.dp
             val handleTouchPx = with(density) { handleTouch.toPx() }
             customGrid.colStops.forEachIndexed { i, stop ->
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset((stop * wPx - handleTouchPx / 2f).roundToInt(), 0) }
+                        .offset { IntOffset((pr.left + stop * pW - handleTouchPx / 2f).roundToInt(), pr.top.roundToInt()) }
                         .width(handleTouch)
-                        .fillMaxHeight()
-                        .pointerInput(customGrid, i, wPx) {
+                        .height(with(density) { pH.toDp() })
+                        .pointerInput(customGrid, i, pW) {
                             detectDragGestures { change, drag ->
                                 change.consume()
-                                customGrid.moveColStop(i, drag.x / wPx)
+                                customGrid.moveColStop(i, drag.x / pW)
                             }
                         },
                     contentAlignment = Alignment.Center
@@ -1015,18 +1127,31 @@ fun CollagePreview(
             customGrid.rowStops.forEachIndexed { i, stop ->
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(0, (stop * hPx - handleTouchPx / 2f).roundToInt()) }
+                        .offset { IntOffset(pr.left.roundToInt(), (pr.top + stop * pH - handleTouchPx / 2f).roundToInt()) }
+                        .width(with(density) { pW.toDp() })
                         .height(handleTouch)
-                        .fillMaxWidth()
-                        .pointerInput(customGrid, i, hPx) {
+                        .pointerInput(customGrid, i, pH) {
                             detectDragGestures { change, drag ->
                                 change.consume()
-                                customGrid.moveRowStop(i, drag.y / hPx)
+                                customGrid.moveRowStop(i, drag.y / pH)
                             }
                         },
                     contentAlignment = Alignment.Center
                 ) { GridHandle(vertical = false) }
             }
+        }
+
+        if (isEditingStickers && decorations.stickers.isNotEmpty()) {
+            StickerCanvasOverlay(
+                photoRect = regions.photoRect,
+                stickers = decorations.stickers,
+                selectedId = selectedStickerId,
+                onSelect = onSelectSticker,
+                onUpdateSticker = onUpdateSticker,
+                onBringToFront = onBringStickerToFront,
+                onDelete = onDeleteSticker,
+                onDone = onDoneEditingStickers
+            )
         }
     }
 }

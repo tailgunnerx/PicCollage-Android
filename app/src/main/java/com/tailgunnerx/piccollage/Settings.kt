@@ -37,6 +37,12 @@ data class ChangelogEntry(val version: String, val date: String, val notes: Stri
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        version = "1.4",
+        date = "2026-12-12",
+        notes = "• Added Decorate drawer with Title & Banner above the collage (Plain, Pill, Ribbon, Cloud, and Frame styles, S/M/L sizing, banner/text colors, 2-line wrap + overflow check) (#6)\n" +
+            "• Added Stickers & Emoji drawer with offline vector stickers, system-supported emoji picker (+ custom input), drag/pinch/rotate, layering, and zero-trace session privacy (#6)"
+    ),
+    ChangelogEntry(
         version = "1.3",
         date = "2026-12-05",
         notes = "• Added independent Outer border, Horizontal spacing (columns), and Vertical spacing (rows) sliders with a Split / Link All toggle (#5)\n" +

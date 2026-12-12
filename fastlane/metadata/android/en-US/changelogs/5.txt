@@ -1,0 +1,2 @@
+• Added Decorate drawer for Title & Banners above your collage (Plain, Pill, Ribbon, Cloud, and Frame styles) (#6)
+• Added offline Stickers & Emoji picker with drag, pinch-to-resize, rotate, bring-to-front, and session-only privacy (#6)

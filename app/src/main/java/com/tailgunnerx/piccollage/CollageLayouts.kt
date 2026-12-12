@@ -101,15 +101,50 @@ data class BorderSpacing(
     fun scaled(factor: Float) = BorderSpacing(outer * factor, horizontal * factor, vertical * factor)
 }
 
+/** Top title banner strip (if active) and the remaining photo grid region. */
+data class CanvasRegions(
+    val titleRect: PxRect?,
+    val photoRect: PxRect
+)
+
+/**
+ * Computes the title banner rectangle and photo grid rectangle for a canvas of [width] × [height].
+ * When [hasTitle] is false, [titleRect] is null and [photoRect] is the full canvas.
+ */
+fun computeCanvasRegions(
+    width: Float,
+    height: Float,
+    hasTitle: Boolean,
+    outerBorder: Float
+): CanvasRegions {
+    val w = width.coerceAtLeast(1f)
+    val h = height.coerceAtLeast(1f)
+    if (!hasTitle) {
+        return CanvasRegions(null, PxRect(0f, 0f, w, h))
+    }
+    val pad = outerBorder.coerceIn(0f, minOf(w, h) * 0.2f)
+    val stripH = (minOf(w, h) * 0.145f).coerceIn(24f, h * 0.25f)
+    val titleRect = PxRect(
+        left = pad,
+        top = pad,
+        right = maxOf(w - pad, pad + 1f),
+        bottom = pad + stripH
+    )
+    val photoTop = (titleRect.bottom + pad * 0.25f).coerceAtMost(h * 0.35f)
+    val photoRect = PxRect(0f, photoTop, w, maxOf(h, photoTop + 1f))
+    return CanvasRegions(titleRect, photoRect)
+}
+
 /**
  * Computes the ideal canvas aspect ratio (W / H) so loaded photos match their cell shapes
- * with minimal or zero cropping, accounting for outer and inner [spacing].
+ * with minimal or zero cropping, accounting for outer/inner [spacing] and an optional title strip.
  */
 fun computeAutoCanvasRatio(
     cells: List<CellRect>,
     photoAspects: List<Float?>,
     spacing: BorderSpacing = BorderSpacing(0f, 0f, 0f),
-    referenceWidth: Float = 320f
+    referenceWidth: Float = 320f,
+    hasTitle: Boolean = false
 ): Float {
     val logRatios = ArrayList<Double>(cells.size)
     cells.forEachIndexed { i, cell ->
@@ -124,15 +159,16 @@ fun computeAutoCanvasRatio(
     if (logRatios.isEmpty()) return 1f
     var r = exp(logRatios.average()).toFloat().coerceIn(0.25f, 4f)
 
-    // Refine canvas ratio so actual pixel cell aspect ratios account for outer & inner spacing.
-    if (spacing.outer > 0f || spacing.horizontal > 0f || spacing.vertical > 0f) {
+    // Refine canvas ratio so actual pixel cell aspect ratios account for outer/inner spacing & title strip.
+    if (spacing.outer > 0f || spacing.horizontal > 0f || spacing.vertical > 0f || hasTitle) {
         val w = referenceWidth.coerceAtLeast(64f)
-        repeat(3) {
+        repeat(4) {
             val h = w / r
+            val regions = computeCanvasRegions(w, h, hasTitle, spacing.outer)
             val adjustments = ArrayList<Double>(cells.size)
             cells.forEachIndexed { i, cell ->
                 val pAspect = photoAspects.getOrNull(i) ?: return@forEachIndexed
-                val px = cell.toPx(w, h, spacing)
+                val px = cell.toPxIn(regions.photoRect, spacing)
                 val actualAspect = px.width / px.height.coerceAtLeast(1f)
                 if (actualAspect > 0f && actualAspect.isFinite()) {
                     adjustments.add(ln((pAspect / actualAspect).toDouble()))
@@ -173,6 +209,20 @@ fun CellRect.toPx(width: Float, height: Float, spacing: BorderSpacing): PxRect {
     val r = if (right >= 1f - EDGE_EPS) width - spacing.outer else right * width - halfH
     val b = if (bottom >= 1f - EDGE_EPS) height - spacing.outer else bottom * height - halfV
     return PxRect(l, t, maxOf(r, l + 1f), maxOf(b, t + 1f))
+}
+
+/**
+ * Converts a fractional cell to pixels inside [bounds], using independent outer,
+ * horizontal (column), and vertical (row) spacing.
+ */
+fun CellRect.toPxIn(bounds: PxRect, spacing: BorderSpacing): PxRect {
+    val local = toPx(bounds.width, bounds.height, spacing)
+    return PxRect(
+        left = bounds.left + local.left,
+        top = bounds.top + local.top,
+        right = bounds.left + local.right,
+        bottom = bounds.top + local.bottom
+    )
 }
 
 fun CellRect.toPx(width: Float, height: Float, gap: Float): PxRect =

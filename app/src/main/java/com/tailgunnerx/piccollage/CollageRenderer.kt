@@ -41,7 +41,8 @@ suspend fun renderAndSaveCollage(
     spacing: BorderSpacing = BorderSpacing(),
     cornerRadius: Float = 0f,
     previewWidthDp: Float = 360f,
-    borderStyle: BorderStyle = BorderStyle.SolidColor(androidx.compose.ui.graphics.Color.White)
+    borderStyle: BorderStyle = BorderStyle.SolidColor(androidx.compose.ui.graphics.Color.White),
+    decorations: CollageDecorations = CollageDecorations()
 ): Uri? = withContext(Dispatchers.IO) {
 
     val W = outputSize.width
@@ -76,6 +77,7 @@ suspend fun renderAndSaveCollage(
     val scale = W / previewWidthDp.coerceAtLeast(1f)
     val scaledSpacing = spacing.scaled(scale)
     val radius = cornerRadius * scale
+    val regions = computeCanvasRegions(W.toFloat(), H.toFloat(), decorations.hasTitle, scaledSpacing.outer)
 
     fun drawPhoto(state: PhotoData, dst: RectF) {
         if (dst.width() <= 0f || dst.height() <= 0f) return
@@ -106,8 +108,15 @@ suspend fun renderAndSaveCollage(
 
     cells.forEachIndexed { i, cell ->
         val photo = photos.getOrNull(i) ?: return@forEachIndexed
-        val r = cell.toPx(W.toFloat(), H.toFloat(), scaledSpacing)
+        val r = cell.toPxIn(regions.photoRect, scaledSpacing)
         drawPhoto(photo, RectF(r.left, r.top, r.right, r.bottom))
+    }
+
+    if (regions.titleRect != null) {
+        drawTitleBanner(canvas, regions.titleRect, decorations.title)
+    }
+    if (decorations.stickers.isNotEmpty()) {
+        drawStickers(canvas, regions.photoRect, decorations.stickers)
     }
 
     // Save to gallery
