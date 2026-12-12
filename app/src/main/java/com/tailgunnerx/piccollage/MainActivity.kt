@@ -213,6 +213,7 @@ val GradientPatterns = listOf(
 )
 
 // ─── Root composable ─────────────────────────────────────────────────────────
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PicCollageApp() {
     val context = LocalContext.current
@@ -243,11 +244,13 @@ fun PicCollageApp() {
 
     // Session-only decorations (not persisted for privacy).
     var titleDecoration by remember { mutableStateOf(TitleDecoration()) }
+    var showTitleDialog by remember { mutableStateOf(false) }
+    var showStickerBar by remember { mutableStateOf(false) }
     val stickers = remember { mutableStateListOf<StickerItem>() }
     var nextStickerId by remember { mutableLongStateOf(1L) }
     var selectedStickerId by remember { mutableStateOf<Long?>(null) }
     var isEditingStickers by remember { mutableStateOf(false) }
-    var titleOverflow by remember { mutableStateOf(false) }
+    var isDraggingSticker by remember { mutableStateOf(false) }
     val decorations = CollageDecorations(titleDecoration, stickers.toList())
 
     val spacing = BorderSpacing(outerBorder, hSpacing, vSpacing)
@@ -312,6 +315,18 @@ fun PicCollageApp() {
         )
     }
 
+    if (showTitleDialog) {
+        TitleEditorDialog(
+            initialTitle = titleDecoration,
+            borderStyle = borderStyle,
+            onApply = {
+                titleDecoration = it
+                showTitleDialog = false
+            },
+            onDismiss = { showTitleDialog = false }
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -319,7 +334,7 @@ fun PicCollageApp() {
             .systemBarsPadding()
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState(), enabled = !isDraggingSticker)) {
             // ── Header ───────────────────────────────────────────────────────
             Row(
                 modifier = Modifier
@@ -473,7 +488,7 @@ fun PicCollageApp() {
                         decorations = decorations,
                         isEditingStickers = isEditingStickers,
                         selectedStickerId = selectedStickerId,
-                        onTitleOverflow = { titleOverflow = it },
+                        onEditTitle = { showTitleDialog = true },
                         onSelectSticker = { selectedStickerId = it },
                         onUpdateSticker = { id, transform ->
                             val idx = stickers.indexOfFirst { it.id == id }
@@ -491,8 +506,14 @@ fun PicCollageApp() {
                             if (selectedStickerId == id) selectedStickerId = null
                             if (stickers.isEmpty()) isEditingStickers = false
                         },
+                        onStickerGestureActive = { isDraggingSticker = it },
+                        onQuickSelectSticker = { id ->
+                            selectedStickerId = id
+                            isEditingStickers = true
+                        },
                         onDoneEditingStickers = {
                             isEditingStickers = false
+                            isDraggingSticker = false
                             selectedStickerId = null
                         },
                         customGrid = if (selectedType == CollageType.CUSTOM) customGrid else null,
@@ -512,12 +533,12 @@ fun PicCollageApp() {
             Spacer(Modifier.height(8.dp))
             val outSize = settings.outputSize(autoRatio = autoRatio)
             val isFitDefault = settings.scaleMode == PhotoScaleMode.FIT
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -578,6 +599,73 @@ fun PicCollageApp() {
                             fontWeight = FontWeight.SemiBold
                         )
                     }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (titleDecoration.isActive) Pink500 else Dark700)
+                        .clickable { showTitleDialog = true }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        if (titleDecoration.isActive) "✎ Title" else "+ Title",
+                        color = if (titleDecoration.isActive) White else Subtle,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (showStickerBar || isEditingStickers) Pink500 else Dark700)
+                        .clickable {
+                            val next = !showStickerBar
+                            showStickerBar = next
+                            if (next && stickers.isNotEmpty()) {
+                                isEditingStickers = true
+                                if (selectedStickerId == null) selectedStickerId = stickers.lastOrNull()?.id
+                            } else if (!next) {
+                                isEditingStickers = false
+                                isDraggingSticker = false
+                                selectedStickerId = null
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        if (stickers.isEmpty()) "+ Sticker" else "Stickers (${stickers.size})",
+                        color = if (showStickerBar || isEditingStickers) White else Subtle,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            androidx.compose.animation.AnimatedVisibility(visible = showStickerBar) {
+                Column {
+                    Spacer(Modifier.height(8.dp))
+                    InlineStickerBar(
+                        stickers = stickers,
+                        onAddSticker = { content ->
+                            val offset = (stickers.size % 5 - 2) * 0.04f
+                            val item = StickerItem(
+                                id = nextStickerId++,
+                                content = content,
+                                x = (0.5f + offset).coerceIn(0.15f, 0.85f),
+                                y = (0.5f + offset).coerceIn(0.15f, 0.85f)
+                            )
+                            stickers.add(item)
+                            selectedStickerId = item.id
+                            isEditingStickers = true
+                        },
+                        onClearStickers = {
+                            stickers.clear()
+                            selectedStickerId = null
+                            isEditingStickers = false
+                            isDraggingSticker = false
+                        },
+                        onClose = { showStickerBar = false }
+                    )
                 }
             }
 
@@ -822,41 +910,6 @@ fun PicCollageApp() {
                 }
             }
 
-            // ── Decorate (Title, Banners, Stickers & Emoji) ──────────────────
-            DecorateDrawer(
-                settings = settings,
-                title = titleDecoration,
-                titleOverflow = titleOverflow,
-                onTitleChange = {
-                    titleDecoration = it
-                    if (!it.isActive) titleOverflow = false
-                },
-                stickers = stickers,
-                isEditingStickers = isEditingStickers,
-                onToggleEditStickers = { editing ->
-                    isEditingStickers = editing
-                    if (!editing) selectedStickerId = null
-                    else if (selectedStickerId == null) selectedStickerId = stickers.lastOrNull()?.id
-                },
-                onAddSticker = { content ->
-                    val offset = (stickers.size % 5 - 2) * 0.04f
-                    val item = StickerItem(
-                        id = nextStickerId++,
-                        content = content,
-                        x = (0.5f + offset).coerceIn(0.15f, 0.85f),
-                        y = (0.5f + offset).coerceIn(0.15f, 0.85f)
-                    )
-                    stickers.add(item)
-                    selectedStickerId = item.id
-                    isEditingStickers = true
-                },
-                onClearStickers = {
-                    stickers.clear()
-                    selectedStickerId = null
-                    isEditingStickers = false
-                }
-            )
-
             } // Close scrollable Column
 
             // ── Action buttons ───────────────────────────────────────────────
@@ -1034,11 +1087,13 @@ fun CollagePreview(
     decorations: CollageDecorations,
     isEditingStickers: Boolean,
     selectedStickerId: Long?,
-    onTitleOverflow: (Boolean) -> Unit,
+    onEditTitle: () -> Unit,
     onSelectSticker: (Long?) -> Unit,
     onUpdateSticker: (Long, (StickerItem) -> StickerItem) -> Unit,
     onBringStickerToFront: (Long) -> Unit,
     onDeleteSticker: (Long) -> Unit,
+    onStickerGestureActive: (Boolean) -> Unit,
+    onQuickSelectSticker: (Long) -> Unit,
     onDoneEditingStickers: () -> Unit,
     customGrid: CustomGridState?,
     onAddPhoto: (Int) -> Unit,
@@ -1052,10 +1107,6 @@ fun CollagePreview(
             BorderSpacing(spacing.outer.dp.toPx(), spacing.horizontal.dp.toPx(), spacing.vertical.dp.toPx())
         }
         val regions = computeCanvasRegions(wPx, hPx, decorations.hasTitle, spacingPx.outer)
-
-        LaunchedEffect(decorations.title, regions.titleRect) {
-            onTitleOverflow(doesTitleOverflow(regions.titleRect, decorations.title))
-        }
 
         when (val style = borderStyle) {
             is BorderStyle.SolidColor -> Spacer(Modifier.fillMaxSize().background(style.color))
@@ -1084,13 +1135,22 @@ fun CollagePreview(
             }
         }
 
-        // Title & banner above the photo grid
+        // Title & banner above the photo grid (tap to edit)
         if (regions.titleRect != null) {
             Canvas(Modifier.fillMaxSize()) {
                 drawIntoCanvas { c ->
                     drawTitleBanner(c.nativeCanvas, regions.titleRect, decorations.title)
                 }
             }
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(regions.titleRect.left.roundToInt(), regions.titleRect.top.roundToInt()) }
+                    .size(
+                        with(density) { regions.titleRect.width.toDp() },
+                        with(density) { regions.titleRect.height.toDp() }
+                    )
+                    .clickable(onClick = onEditTitle)
+            )
         }
 
         // Stickers & emoji drawn above photos (identical order & coordinates to export)
@@ -1150,7 +1210,14 @@ fun CollagePreview(
                 onUpdateSticker = onUpdateSticker,
                 onBringToFront = onBringStickerToFront,
                 onDelete = onDeleteSticker,
+                onGestureActiveChange = onStickerGestureActive,
                 onDone = onDoneEditingStickers
+            )
+        } else if (decorations.stickers.isNotEmpty()) {
+            StickerTapTargets(
+                photoRect = regions.photoRect,
+                stickers = decorations.stickers,
+                onQuickSelect = onQuickSelectSticker
             )
         }
     }

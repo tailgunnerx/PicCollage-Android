@@ -39,8 +39,8 @@ val CHANGELOG = listOf(
     ChangelogEntry(
         version = "1.4",
         date = "2026-12-12",
-        notes = "• Added Decorate drawer with Title & Banner above the collage (Plain, Pill, Ribbon, Cloud, and Frame styles, S/M/L sizing, banner/text colors, 2-line wrap + overflow check) (#6)\n" +
-            "• Added Stickers & Emoji drawer with offline vector stickers, system-supported emoji picker (+ custom input), drag/pinch/rotate, layering, and zero-trace session privacy (#6)"
+        notes = "• Added Title & Banner editor right under the preview with a live banner preview (Plain, Pill, Ribbon, Cloud, and Frame styles, S/M/L sizing, colors, 2-line wrap + overflow check) (#6)\n" +
+            "• Added inline Stickers & Emoji picker right below the preview with offline vector stickers, system-supported emojis (+ custom input), smooth drag, 1-finger resize/rotate handle, layering, and session-only privacy (#6)"
     ),
     ChangelogEntry(
         version = "1.3",
