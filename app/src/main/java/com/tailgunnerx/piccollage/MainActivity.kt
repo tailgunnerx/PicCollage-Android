@@ -267,7 +267,8 @@ fun PicCollageApp() {
         photoAspects = photoAspects,
         spacing = spacing,
         referenceWidth = previewWidthDp,
-        hasTitle = titleDecoration.isActive
+        hasTitle = titleDecoration.isActive,
+        titleStripFraction = titleDecoration.size.stripFraction
     )
 
     fun updateSettings(next: AppSettings) {
@@ -507,14 +508,11 @@ fun PicCollageApp() {
                             if (stickers.isEmpty()) isEditingStickers = false
                         },
                         onStickerGestureActive = { isDraggingSticker = it },
-                        onQuickSelectSticker = { id ->
-                            selectedStickerId = id
-                            isEditingStickers = true
-                        },
                         onDoneEditingStickers = {
                             isEditingStickers = false
                             isDraggingSticker = false
                             selectedStickerId = null
+                            showStickerBar = false
                         },
                         customGrid = if (selectedType == CollageType.CUSTOM) customGrid else null,
                         onAddPhoto = { index ->
@@ -664,7 +662,12 @@ fun PicCollageApp() {
                             isEditingStickers = false
                             isDraggingSticker = false
                         },
-                        onClose = { showStickerBar = false }
+                        onClose = {
+                            showStickerBar = false
+                            isEditingStickers = false
+                            isDraggingSticker = false
+                            selectedStickerId = null
+                        }
                     )
                 }
             }
@@ -1093,7 +1096,6 @@ fun CollagePreview(
     onBringStickerToFront: (Long) -> Unit,
     onDeleteSticker: (Long) -> Unit,
     onStickerGestureActive: (Boolean) -> Unit,
-    onQuickSelectSticker: (Long) -> Unit,
     onDoneEditingStickers: () -> Unit,
     customGrid: CustomGridState?,
     onAddPhoto: (Int) -> Unit,
@@ -1106,7 +1108,13 @@ fun CollagePreview(
         val spacingPx = with(density) {
             BorderSpacing(spacing.outer.dp.toPx(), spacing.horizontal.dp.toPx(), spacing.vertical.dp.toPx())
         }
-        val regions = computeCanvasRegions(wPx, hPx, decorations.hasTitle, spacingPx.outer)
+        val regions = computeCanvasRegions(
+            width = wPx,
+            height = hPx,
+            hasTitle = decorations.hasTitle,
+            outerBorder = spacingPx.outer,
+            stripFraction = decorations.title.size.stripFraction
+        )
 
         when (val style = borderStyle) {
             is BorderStyle.SolidColor -> Spacer(Modifier.fillMaxSize().background(style.color))
@@ -1212,12 +1220,6 @@ fun CollagePreview(
                 onDelete = onDeleteSticker,
                 onGestureActiveChange = onStickerGestureActive,
                 onDone = onDoneEditingStickers
-            )
-        } else if (decorations.stickers.isNotEmpty()) {
-            StickerTapTargets(
-                photoRect = regions.photoRect,
-                stickers = decorations.stickers,
-                onQuickSelect = onQuickSelectSticker
             )
         }
     }

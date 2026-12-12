@@ -55,18 +55,7 @@ suspend fun renderAndSaveCollage(
     when (val style = borderStyle) {
         is BorderStyle.SolidColor -> canvas.drawColor(style.color.toArgb())
         is BorderStyle.GradientPattern -> {
-            val colors = style.colors.map { it.toArgb() }.toIntArray()
-            val positions = FloatArray(colors.size) { i -> i.toFloat() / (colors.size - 1) }
-            val shader = when (style.dir) {
-                GradientDir.TOP_BOTTOM -> android.graphics.LinearGradient(0f, 0f, 0f, H.toFloat(), colors, positions, Shader.TileMode.CLAMP)
-                GradientDir.LEFT_RIGHT -> android.graphics.LinearGradient(0f, 0f, W.toFloat(), 0f, colors, positions, Shader.TileMode.CLAMP)
-                GradientDir.REVERSE_DIAGONAL -> android.graphics.LinearGradient(W.toFloat(), 0f, 0f, H.toFloat(), colors, positions, Shader.TileMode.CLAMP)
-                GradientDir.RADIAL_CENTER -> android.graphics.RadialGradient(W / 2f, H / 2f, maxOf(W, H) / 2f, colors, positions, Shader.TileMode.CLAMP)
-                GradientDir.RADIAL_CORNER -> android.graphics.RadialGradient(0f, 0f, maxOf(W, H).toFloat(), colors, positions, Shader.TileMode.CLAMP)
-                GradientDir.SWEEP -> android.graphics.SweepGradient(W / 2f, H / 2f, colors, positions)
-                else -> android.graphics.LinearGradient(0f, 0f, W.toFloat(), H.toFloat(), colors, positions, Shader.TileMode.CLAMP)
-            }
-            val p = Paint().apply { this.shader = shader }
+            val p = Paint().apply { shader = createGradientShader(RectF(0f, 0f, W.toFloat(), H.toFloat()), style) }
             canvas.drawRect(0f, 0f, W.toFloat(), H.toFloat(), p)
         }
         is BorderStyle.ThemedPattern -> {
@@ -77,7 +66,13 @@ suspend fun renderAndSaveCollage(
     val scale = W / previewWidthDp.coerceAtLeast(1f)
     val scaledSpacing = spacing.scaled(scale)
     val radius = cornerRadius * scale
-    val regions = computeCanvasRegions(W.toFloat(), H.toFloat(), decorations.hasTitle, scaledSpacing.outer)
+    val regions = computeCanvasRegions(
+        width = W.toFloat(),
+        height = H.toFloat(),
+        hasTitle = decorations.hasTitle,
+        outerBorder = scaledSpacing.outer,
+        stripFraction = decorations.title.size.stripFraction
+    )
 
     fun drawPhoto(state: PhotoData, dst: RectF) {
         if (dst.width() <= 0f || dst.height() <= 0f) return

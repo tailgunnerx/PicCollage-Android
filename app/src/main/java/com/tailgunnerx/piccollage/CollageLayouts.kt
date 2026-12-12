@@ -115,7 +115,8 @@ fun computeCanvasRegions(
     width: Float,
     height: Float,
     hasTitle: Boolean,
-    outerBorder: Float
+    outerBorder: Float,
+    stripFraction: Float = 0.165f
 ): CanvasRegions {
     val w = width.coerceAtLeast(1f)
     val h = height.coerceAtLeast(1f)
@@ -123,14 +124,14 @@ fun computeCanvasRegions(
         return CanvasRegions(null, PxRect(0f, 0f, w, h))
     }
     val pad = outerBorder.coerceIn(0f, minOf(w, h) * 0.2f)
-    val stripH = (minOf(w, h) * 0.145f).coerceIn(24f, h * 0.25f)
+    val stripH = (minOf(w, h) * stripFraction).coerceIn(26f, h * 0.28f)
     val titleRect = PxRect(
         left = pad,
         top = pad,
         right = maxOf(w - pad, pad + 1f),
         bottom = pad + stripH
     )
-    val photoTop = (titleRect.bottom + pad * 0.25f).coerceAtMost(h * 0.35f)
+    val photoTop = (titleRect.bottom + pad * 0.25f).coerceAtMost(h * 0.36f)
     val photoRect = PxRect(0f, photoTop, w, maxOf(h, photoTop + 1f))
     return CanvasRegions(titleRect, photoRect)
 }
@@ -144,7 +145,8 @@ fun computeAutoCanvasRatio(
     photoAspects: List<Float?>,
     spacing: BorderSpacing = BorderSpacing(0f, 0f, 0f),
     referenceWidth: Float = 320f,
-    hasTitle: Boolean = false
+    hasTitle: Boolean = false,
+    titleStripFraction: Float = 0.165f
 ): Float {
     val logRatios = ArrayList<Double>(cells.size)
     cells.forEachIndexed { i, cell ->
@@ -164,7 +166,7 @@ fun computeAutoCanvasRatio(
         val w = referenceWidth.coerceAtLeast(64f)
         repeat(4) {
             val h = w / r
-            val regions = computeCanvasRegions(w, h, hasTitle, spacing.outer)
+            val regions = computeCanvasRegions(w, h, hasTitle, spacing.outer, titleStripFraction)
             val adjustments = ArrayList<Double>(cells.size)
             cells.forEachIndexed { i, cell ->
                 val pAspect = photoAspects.getOrNull(i) ?: return@forEachIndexed

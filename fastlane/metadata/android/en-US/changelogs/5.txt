@@ -1,2 +1,2 @@
-• Added Title & Banner popup right under the preview with live banner preview (Plain, Pill, Ribbon, Cloud, Frame) (#6)
-• Added inline Stickers & Emoji bar with drag, 1-finger resize/rotate handle, layering, and session-only privacy (#6)
+• Added Title & Banner studio popout (Capsule, Ribbon, Full Bar, Ticket, Neon Rim, Plain) with 4 fonts, solid & gradient fills (#6)
+• Added inline Stickers & Emoji bar with smooth drag, corner resize/rotate handle, layering, and session privacy (#6)

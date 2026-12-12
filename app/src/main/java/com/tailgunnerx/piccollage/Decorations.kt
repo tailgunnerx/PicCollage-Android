@@ -4,17 +4,25 @@ import android.graphics.Paint
 import androidx.compose.ui.graphics.Color
 
 enum class BannerStyle(val label: String) {
-    PLAIN("Plain"),
-    ROUNDED("Pill"),
+    ROUNDED("Capsule"),
     RIBBON("Ribbon"),
-    SCALLOPED("Cloud"),
-    FRAME("Frame")
+    FULL_BAR("Full Bar"),
+    PLAQUE("Ticket"),
+    OUTLINE("Neon Rim"),
+    PLAIN("Plain Text")
 }
 
-enum class TitleSize(val label: String, val scale: Float) {
-    SMALL("S", 0.36f),
-    MEDIUM("M", 0.46f),
-    LARGE("L", 0.56f)
+enum class TitleFont(val label: String) {
+    MODERN("Modern"),
+    STORYBOOK("Serif"),
+    PLAYFUL("Playful"),
+    STAMP("Mono")
+}
+
+enum class TitleSize(val label: String, val scale: Float, val stripFraction: Float) {
+    SMALL("Small", 0.38f, 0.13f),
+    MEDIUM("Medium", 0.45f, 0.165f),
+    LARGE("Large", 0.52f, 0.205f)
 }
 
 /**
@@ -24,9 +32,11 @@ enum class TitleSize(val label: String, val scale: Float) {
 data class TitleDecoration(
     val text: String = "",
     val style: BannerStyle = BannerStyle.ROUNDED,
+    val font: TitleFont = TitleFont.MODERN,
     val size: TitleSize = TitleSize.MEDIUM,
     val textColor: Color = Color.White,
-    val bannerColor: Color = Pink500
+    val bannerColor: Color = Pink500,
+    val bannerGradient: BorderStyle.GradientPattern? = null
 ) {
     val isActive: Boolean get() = text.trim().isNotEmpty()
 }
@@ -85,11 +95,27 @@ fun supportedEmojiStickers(): List<String> {
 }
 
 val BannerPalette = listOf(
-    Pink500, Purple600, Color(0xFF2196F3), Color(0xFF00BFA5),
-    Color(0xFF4CAF50), Color(0xFFFF9800), Color(0xFFF44336),
-    Color(0xFF1E1E2C), Color.White
+    Pink500,
+    Purple600,
+    Color(0xFFE94F37), // Coral
+    Color(0xFFFF9800), // Tangerine
+    Color(0xFFD4AF37), // Gold
+    Color(0xFF2EC4B6), // Mint Teal
+    Color(0xFF4CAF50), // Meadow Green
+    Color(0xFF2196F3), // Sky Blue
+    Color(0xFF1D3557), // Navy
+    Color(0xFF1E1E2C), // Charcoal
+    Color(0xFFFFF3E0), // Warm Cream
+    Color.White
 )
 
 val TitleTextPalette = listOf(
-    Color.White, Color(0xFF14141F), Color(0xFFFFEB3B), Pink500, Color(0xFF00E5FF)
+    Color.White,
+    Color(0xFF14141F), // Charcoal
+    Color(0xFFFFF8E7), // Warm Cream
+    Color(0xFFFFEB3B), // Butter Yellow
+    Pink500,
+    Color(0xFF00E5FF), // Cyan
+    Color(0xFF1D3557), // Navy
+    Color(0xFFFF6B6B)  // Coral
 )
