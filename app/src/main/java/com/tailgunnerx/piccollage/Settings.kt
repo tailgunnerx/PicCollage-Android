@@ -37,6 +37,12 @@ data class ChangelogEntry(val version: String, val date: String, val notes: Stri
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        version = "1.4",
+        date = "2026-12-12",
+        notes = "• Added Title & Banner studio popout with live multi-line preview (up to 3 lines), 8 3D banner styles (3D Pill, 3D Ribbon, 3D Block, 3D Glass, 3D Ticket, 3D Neon, 3D Bar, 3D Text), 4 fonts, 3 sizes, custom solid HSV colors, 50 gradient presets & a custom 2-color gradient builder (#6)\n" +
+            "• Added inline Stickers & Emoji picker right below the preview with offline vector stickers, system-supported emojis (+ custom input), smooth full-canvas drag (including over the title strip), 1-finger resize/rotate handle, layering, and session-only privacy (#6)"
+    ),
+    ChangelogEntry(
         version = "1.3",
         date = "2026-12-05",
         notes = "• Added independent Outer border, Horizontal spacing (columns), and Vertical spacing (rows) sliders with a Split / Link All toggle (#5)\n" +
