@@ -270,7 +270,7 @@ fun PicCollageApp() {
         spacing = spacing,
         referenceWidth = previewWidthDp,
         hasTitle = titleDecoration.isActive,
-        titleStripFraction = titleDecoration.size.stripFraction
+        titleStripFraction = titleDecoration.effectiveStripFraction
     )
 
     fun updateSettings(next: AppSettings) {
@@ -323,6 +323,11 @@ fun PicCollageApp() {
             initialTitle = titleDecoration,
             borderStyle = borderStyle,
             onApply = {
+                if (!it.isActive) {
+                    stickers.forEachIndexed { idx, s ->
+                        if (s.y < 0.03f) stickers[idx] = s.copy(y = 0.03f)
+                    }
+                }
                 titleDecoration = it
                 showTitleDialog = false
             },
@@ -1115,7 +1120,7 @@ fun CollagePreview(
             height = hPx,
             hasTitle = decorations.hasTitle,
             outerBorder = spacingPx.outer,
-            stripFraction = decorations.title.size.stripFraction
+            stripFraction = decorations.title.effectiveStripFraction
         )
 
         when (val style = borderStyle) {
@@ -1215,6 +1220,8 @@ fun CollagePreview(
         if (isEditingStickers && decorations.stickers.isNotEmpty()) {
             StickerCanvasOverlay(
                 photoRect = regions.photoRect,
+                canvasWidth = wPx,
+                canvasHeight = hPx,
                 stickers = decorations.stickers,
                 selectedId = selectedStickerId,
                 onSelect = onSelectSticker,

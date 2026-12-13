@@ -147,7 +147,7 @@ fun drawTitleBanner(canvas: Canvas, rect: PxRect, title: TitleDecoration): Boole
             val r = cx + pillW / 2f
             val faceTop = rect.top
             val faceBot = (rect.bottom - depth).coerceAtLeast(rect.top + 2f)
-            val corner = (faceBot - faceTop) * 0.5f
+            val corner = (faceBot - faceTop) * if (layout.lines.size >= 2) 0.34f else 0.5f
 
             canvas.drawRoundRect(RectF(l, faceTop + depth * 1.30f, r, faceBot + depth * 1.30f), corner, corner, softShadowPaint)
             canvas.drawRoundRect(RectF(l, faceTop + depth * 1.05f, r, faceBot + depth * 1.05f), corner, corner, contactShadowPaint)
@@ -425,7 +425,7 @@ fun drawTitleBanner(canvas: Canvas, rect: PxRect, title: TitleDecoration): Boole
             val r = cx + pillW / 2f
             val faceTop = rect.top
             val faceBot = (rect.bottom - depth * 0.75f).coerceAtLeast(rect.top + 2f)
-            val corner = (faceBot - faceTop) * 0.5f
+            val corner = (faceBot - faceTop) * if (layout.lines.size >= 2) 0.34f else 0.5f
             val box = RectF(l, faceTop, r, faceBot)
 
             canvas.drawRoundRect(RectF(l, faceTop + depth * 1.1f, r, faceBot + depth * 1.1f), corner, corner, softShadowPaint)
@@ -474,7 +474,7 @@ fun drawTitleBanner(canvas: Canvas, rect: PxRect, title: TitleDecoration): Boole
     }
 
     val textPaint = layout.paint
-    val lineStep = layout.textSize * 1.12f
+    val lineStep = layout.lineStep
     val fm = textPaint.fontMetrics
     val baselineOffset = -(fm.ascent + fm.descent) / 2f
     val startY = textCenterY - ((layout.lines.size - 1) * lineStep) / 2f + baselineOffset
@@ -518,15 +518,24 @@ fun drawTitleBanner(canvas: Canvas, rect: PxRect, title: TitleDecoration): Boole
     return layout.overflow
 }
 
-/** Measures whether [title] overflows 2 lines inside [rect] without mutating a Canvas. */
+/** Measures whether [title] overflows up to 3 lines inside [rect] without mutating a Canvas. */
 fun doesTitleOverflow(rect: PxRect?, title: TitleDecoration): Boolean {
     if (rect == null || !title.isActive || rect.width <= 2f || rect.height <= 2f) return false
     return layoutTitleText(rect, title, title.text.trim()).overflow
 }
 
+internal fun splitExplicitLines(text: String, maxLines: Int = 3): List<String> =
+    text.replace("\r\n", "\n")
+        .replace('\r', '\n')
+        .split('\n')
+        .map { it.replace(Regex("[ \t]+"), " ").trim() }
+        .filter { it.isNotEmpty() }
+        .take(maxLines.coerceAtLeast(1))
+
 private data class TitleLayoutResult(
     val paint: Paint,
     val textSize: Float,
+    val lineStep: Float,
     val lines: List<String>,
     val maxLineWidth: Float,
     val overflow: Boolean
@@ -557,56 +566,79 @@ private fun layoutTitleText(rect: PxRect, title: TitleDecoration, trimmed: Strin
     }
 
     val baseSize = (h * title.size.scale).coerceAtLeast(10f)
-    val minSize = baseSize * 0.52f
+    val minSize = (baseSize * 0.34f).coerceAtLeast(8f)
     var chosenSize = baseSize
     var lines: List<String> = emptyList()
     var overflow = false
+    var chosenStep = baseSize * 1.12f
 
-    for (step in 0..8) {
-        val candidate = (baseSize - step * ((baseSize - minSize) / 8f)).coerceAtLeast(8f)
+    for (step in 0..14) {
+        val candidate = (baseSize - step * ((baseSize - minSize) / 14f)).coerceAtLeast(8f)
         textPaint.textSize = candidate
-        val wrapped = wrapIntoTwoLines(trimmed, textPaint, maxW)
+        val wrapped = wrapTitleLines(trimmed, textPaint, maxW, maxLines = 3)
         lines = wrapped.first
         overflow = wrapped.second
         chosenSize = candidate
-        val totalTextH = lines.size * (candidate * 1.12f)
-        if (!overflow && totalTextH <= h * 0.68f) break
+        val lineMult = if (lines.size >= 3) 1.06f else 1.12f
+        chosenStep = candidate * lineMult
+        val totalTextH = lines.size * chosenStep
+        val maxTextH = if (lines.size >= 3) h * 0.76f else h * 0.70f
+        if (!overflow && totalTextH <= maxTextH) break
     }
     textPaint.textSize = chosenSize
     val maxLineW = lines.maxOfOrNull { textPaint.measureText(it) } ?: 0f
-    return TitleLayoutResult(textPaint, chosenSize, lines, maxLineW, overflow)
+    val maxTextHFinal = if (lines.size >= 3) h * 0.76f else h * 0.70f
+    overflow = overflow || (lines.size * chosenStep > maxTextHFinal)
+    return TitleLayoutResult(textPaint, chosenSize, chosenStep, lines, maxLineW, overflow)
 }
 
-private fun wrapIntoTwoLines(text: String, paint: Paint, maxW: Float): Pair<List<String>, Boolean> {
-    val clean = text.replace('\n', ' ').replace(Regex("\\s+"), " ").trim()
-    if (clean.isEmpty()) return emptyList<String>() to false
-    if (paint.measureText(clean) <= maxW) return listOf(clean) to false
+private fun wrapTitleLines(text: String, paint: Paint, maxW: Float, maxLines: Int = 3): Pair<List<String>, Boolean> {
+    val paragraphs = splitExplicitLines(text, maxLines)
+    if (paragraphs.isEmpty()) return emptyList<String>() to false
 
-    val words = clean.split(' ')
-    if (words.size == 1) {
-        val split = breakWord(clean, paint, maxW)
-        val overflow = paint.measureText(split.second) > maxW
-        return listOf(split.first, split.second).filter { it.isNotEmpty() } to overflow
-    }
-
-    var line1 = ""
-    var idx = 0
-    while (idx < words.size) {
-        val next = if (line1.isEmpty()) words[idx] else "$line1 ${words[idx]}"
-        if (paint.measureText(next) <= maxW || line1.isEmpty()) {
-            line1 = next
-            idx++
+    val result = mutableListOf<String>()
+    paragraphs.forEachIndexed { pIdx, paragraph ->
+        val remainingAfter = paragraphs.lastIndex - pIdx
+        val budget = (maxLines - result.size - remainingAfter).coerceAtLeast(1)
+        if (paint.measureText(paragraph) <= maxW || budget == 1) {
+            result.add(paragraph)
         } else {
-            break
+            val words = paragraph.split(' ')
+            if (words.size == 1) {
+                var rest = paragraph
+                var parts = 0
+                while (rest.isNotEmpty() && parts < budget - 1 && paint.measureText(rest) > maxW) {
+                    val split = breakWord(rest, paint, maxW)
+                    if (split.first.isNotEmpty()) result.add(split.first)
+                    rest = split.second
+                    parts++
+                }
+                if (rest.isNotEmpty()) result.add(rest)
+            } else {
+                var currentLine = ""
+                var idx = 0
+                var usedLines = 0
+                while (idx < words.size) {
+                    val word = words[idx]
+                    val next = if (currentLine.isEmpty()) word else "$currentLine $word"
+                    if (paint.measureText(next) <= maxW || currentLine.isEmpty()) {
+                        currentLine = next
+                        idx++
+                    } else if (usedLines < budget - 1) {
+                        result.add(currentLine)
+                        usedLines++
+                        currentLine = ""
+                    } else {
+                        currentLine = "$currentLine ${words.subList(idx, words.size).joinToString(" ")}"
+                        idx = words.size
+                    }
+                }
+                if (currentLine.isNotEmpty()) result.add(currentLine)
+            }
         }
     }
-    if (idx >= words.size) {
-        val overflow = paint.measureText(line1) > maxW
-        return listOf(line1) to overflow
-    }
-    val line2 = words.subList(idx, words.size).joinToString(" ")
-    val overflow = paint.measureText(line1) > maxW || paint.measureText(line2) > maxW
-    return listOf(line1, line2) to overflow
+    val overflow = result.any { paint.measureText(it) > maxW }
+    return result to overflow
 }
 
 private fun breakWord(word: String, paint: Paint, maxW: Float): Pair<String, String> {

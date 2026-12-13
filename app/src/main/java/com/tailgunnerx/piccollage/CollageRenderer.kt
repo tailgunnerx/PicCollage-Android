@@ -71,7 +71,7 @@ suspend fun renderAndSaveCollage(
         height = H.toFloat(),
         hasTitle = decorations.hasTitle,
         outerBorder = scaledSpacing.outer,
-        stripFraction = decorations.title.size.stripFraction
+        stripFraction = decorations.title.effectiveStripFraction
     )
 
     fun drawPhoto(state: PhotoData, dst: RectF) {

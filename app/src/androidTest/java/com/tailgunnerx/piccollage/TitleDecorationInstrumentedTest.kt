@@ -107,4 +107,34 @@ class TitleDecorationInstrumentedTest {
         }
         assertEquals(8, BannerStyle.entries.size)
     }
+
+    @Test
+    fun multiLine3dBannersRenderAndAllowStickersOverTitleArea() {
+        val w = 1080
+        val h = 1080
+        BannerStyle.entries.forEach { style ->
+            val title = TitleDecoration(
+                text = "Daycare\nSummer Fun\n2026",
+                style = style,
+                size = TitleSize.MEDIUM,
+                textColor = Color.White,
+                bannerColor = Pink500
+            )
+            val regions = computeCanvasRegions(w.toFloat(), h.toFloat(), hasTitle = true, outerBorder = 24f, stripFraction = title.effectiveStripFraction)
+            val titleRect = regions.titleRect!!
+            assertTrue(regions.photoRect.top >= titleRect.bottom)
+
+            // Verify negative sticker y (placed up into title strip) draws visible pixels over title area
+            val topStickerY = ((titleRect.top + titleRect.bottom) / 2f - regions.photoRect.top) / regions.photoRect.height
+            val topSticker = StickerItem(id = 1L, content = StickerContent.VectorArt("star", "Star"), x = 0.1f, y = topStickerY)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            canvas.drawColor(android.graphics.Color.WHITE)
+            drawTitleBanner(canvas, titleRect, title)
+            drawStickers(canvas, regions.photoRect, listOf(topSticker))
+            val stickerPixel = bmp.getPixel((regions.photoRect.left + 0.1f * regions.photoRect.width).toInt(), ((titleRect.top + titleRect.bottom) / 2f).toInt())
+            assertTrue("Expected sticker over title strip on $style", stickerPixel != android.graphics.Color.WHITE)
+            bmp.recycle()
+        }
+    }
 }

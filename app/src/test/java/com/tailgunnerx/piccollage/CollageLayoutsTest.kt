@@ -120,4 +120,17 @@ class CollageLayoutsTest {
             assertTrue("title should occupy a readable strip on ${w}x$h", title.height >= minOf(w, h) * 0.13f)
         }
     }
+
+    @Test
+    fun multiLineTitleSplitsNewlinesAndScalesStripHeight() {
+        assertEquals(listOf("Summer", "Fun", "2026"), splitExplicitLines("Summer\r\n  Fun \n 2026\nExtra"))
+        assertEquals(listOf("Hello", "World"), splitExplicitLines("Hello\n\nWorld"))
+
+        val single = TitleDecoration(text = "Hello", size = TitleSize.MEDIUM)
+        val doubleLine = TitleDecoration(text = "Hello\nWorld", size = TitleSize.MEDIUM)
+        val tripleLine = TitleDecoration(text = "One\nTwo\nThree", size = TitleSize.MEDIUM)
+        assertEquals(TitleSize.MEDIUM.stripFraction, single.effectiveStripFraction, 0.001f)
+        assertTrue(doubleLine.effectiveStripFraction > single.effectiveStripFraction)
+        assertTrue(tripleLine.effectiveStripFraction > doubleLine.effectiveStripFraction)
+    }
 }

@@ -41,6 +41,19 @@ data class TitleDecoration(
     val bannerGradient: BorderStyle.GradientPattern? = null
 ) {
     val isActive: Boolean get() = text.trim().isNotEmpty()
+
+    val explicitLineCount: Int
+        get() = text.replace("\r\n", "\n").replace('\r', '\n')
+            .split('\n')
+            .count { it.isNotBlank() }
+            .coerceIn(0, 3)
+
+    val effectiveStripFraction: Float
+        get() = when (explicitLineCount) {
+            2 -> (size.stripFraction * 1.18f).coerceAtMost(0.24f)
+            3 -> (size.stripFraction * 1.34f).coerceAtMost(0.27f)
+            else -> size.stripFraction
+        }
 }
 
 sealed class StickerContent {

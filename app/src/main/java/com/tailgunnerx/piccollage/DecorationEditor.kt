@@ -325,7 +325,7 @@ fun TitleEditorDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(108.dp)
+                        .height(120.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(16.dp))
                         .clipToBounds()
@@ -346,7 +346,8 @@ fun TitleEditorDialog(
                         val wPx = constraints.maxWidth.toFloat()
                         val hPx = constraints.maxHeight.toFloat()
                         val pad = with(density) { 14.dp.toPx() }
-                        val targetH = (hPx - pad * 2f) * (draft.size.stripFraction / TitleSize.LARGE.stripFraction)
+                        val heightFraction = (draft.effectiveStripFraction / 0.27f).coerceAtLeast(0.58f)
+                        val targetH = (hPx - pad * 2f) * heightFraction
                         val vPad = ((hPx - targetH) / 2f).coerceAtLeast(pad)
                         val rect = PxRect(pad, vPad, maxOf(wPx - pad, pad + 1f), maxOf(hPx - vPad, vPad + 1f))
                         LaunchedEffect(draft) {
@@ -377,17 +378,21 @@ fun TitleEditorDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedTextField(
                         value = draft.text,
-                        onValueChange = {
-                            draft = draft.copy(text = it.take(48))
-                            if (it.isNotBlank()) emptyTitleError = false
+                        onValueChange = { raw ->
+                            val normalized = raw.replace("\r\n", "\n").replace('\r', '\n')
+                            val capped = normalized.split('\n').take(3).joinToString("\n").take(80)
+                            draft = draft.copy(text = capped)
+                            if (capped.isNotBlank()) emptyTitleError = false
                         },
-                        singleLine = true,
+                        singleLine = false,
+                        minLines = 1,
+                        maxLines = 3,
                         isError = emptyTitleError,
                         label = { Text("Title Text", fontSize = 12.sp) },
-                        placeholder = { Text("Type title above collage...", color = Subtle, fontSize = 14.sp) },
+                        placeholder = { Text("Type title (Enter for new line)...", color = Subtle, fontSize = 14.sp) },
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 6.dp)) {
-                                Text("${draft.text.length}/48", color = Subtle, fontSize = 10.sp)
+                                Text("${draft.text.length}/80", color = Subtle, fontSize = 10.sp)
                                 if (draft.text.isNotEmpty()) {
                                     TextButton(
                                         onClick = { draft = draft.copy(text = "") },
@@ -814,16 +819,15 @@ fun InlineStickerBar(
 }
 
 /**
- * Interactive sticker overlay rendered inside [photoRect] ONLY while [isEditingStickers] is active.
- * Uses a single un-restarted `awaitEachGesture` pipeline (keyed only on canvas size) with:
- * - Immediate hit-testing of any sticker topmost-first
- * - 1-finger drag + 2-finger pinch/rotate
- * - Dedicated 1-finger bottom-right resize & rotate corner handle (`⤡`)
- * - Parent scroll-lock notification while actively manipulating a sticker
+ * Interactive sticker overlay covering the full collage canvas (so stickers can move freely above
+ * [photoRect] into/toward the title bar too), while keeping coordinates normalized to [photoRect]
+ * for layout-independent consistency with [CollageRenderer].
  */
 @Composable
 fun StickerCanvasOverlay(
     photoRect: PxRect,
+    canvasWidth: Float = photoRect.right,
+    canvasHeight: Float = photoRect.bottom,
     stickers: List<StickerItem>,
     selectedId: Long?,
     onSelect: (Long?) -> Unit,
@@ -836,6 +840,8 @@ fun StickerCanvasOverlay(
     val density = LocalDensity.current
     val pw = photoRect.width.coerceAtLeast(1f)
     val ph = photoRect.height.coerceAtLeast(1f)
+    val cw = canvasWidth.coerceAtLeast(pw)
+    val ch = canvasHeight.coerceAtLeast(ph)
     val baseSide = minOf(pw, ph)
 
     val currentStickers by rememberUpdatedState(stickers)
@@ -850,13 +856,14 @@ fun StickerCanvasOverlay(
 
     Box(
         modifier = Modifier
-            .offset { IntOffset(photoRect.left.roundToInt(), photoRect.top.roundToInt()) }
-            .size(with(density) { pw.toDp() }, with(density) { ph.toDp() })
+            .size(with(density) { cw.toDp() }, with(density) { ch.toDp() })
             .clipToBounds()
-            .pointerInput(pw, ph) {
+            .pointerInput(pw, ph, photoRect.left, photoRect.top, cw, ch) {
                 val slop = viewConfiguration.touchSlop
                 val handleRadius = 26.dp.toPx()
                 val minStickerTouch = 30.dp.toPx()
+                val edgePadX = minOf(cw * 0.02f, 10.dp.toPx())
+                val edgePadY = minOf(ch * 0.02f, 10.dp.toPx())
 
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -866,8 +873,8 @@ fun StickerCanvasOverlay(
                     // 1) Check bottom-right 1-finger Resize & Rotate handle on selected sticker
                     if (sel != null) {
                         val bSize = boxSizeFor(sel)
-                        val cx = sel.x * pw
-                        val cy = sel.y * ph
+                        val cx = photoRect.left + sel.x * pw
+                        val cy = photoRect.top + sel.y * ph
                         val hx = cx + bSize / 2f
                         val hy = cy + bSize / 2f
                         if (hypot(down.position.x - hx, down.position.y - hy) <= handleRadius) {
@@ -876,15 +883,15 @@ fun StickerCanvasOverlay(
                             try {
                                 while (true) {
                                     val event = awaitPointerEvent()
-                                    val ch = event.changes.firstOrNull { it.id == down.id }
+                                    val chPtr = event.changes.firstOrNull { it.id == down.id }
                                         ?: event.changes.firstOrNull { it.pressed }
                                         ?: break
-                                    if (!ch.pressed) break
-                                    if (ch.positionChanged()) {
-                                        val prevX = ch.previousPosition.x - cx
-                                        val prevY = ch.previousPosition.y - cy
-                                        val curX = ch.position.x - cx
-                                        val curY = ch.position.y - cy
+                                    if (!chPtr.pressed) break
+                                    if (chPtr.positionChanged()) {
+                                        val prevX = chPtr.previousPosition.x - cx
+                                        val prevY = chPtr.previousPosition.y - cy
+                                        val curX = chPtr.position.x - cx
+                                        val curY = chPtr.position.y - cy
                                         val prevDist = hypot(prevX, prevY).coerceAtLeast(10f)
                                         val curDist = hypot(curX, curY).coerceAtLeast(10f)
                                         var angleDelta = ((atan2(curY.toDouble(), curX.toDouble()) -
@@ -897,7 +904,7 @@ fun StickerCanvasOverlay(
                                                 rotationDeg = (s.rotationDeg + angleDelta) % 360f
                                             )
                                         }
-                                        ch.consume()
+                                        chPtr.consume()
                                     }
                                     if (event.changes.none { it.pressed }) break
                                 }
@@ -910,8 +917,8 @@ fun StickerCanvasOverlay(
 
                     // 2) Hit-test topmost sticker under pointer
                     val hit = list.asReversed().firstOrNull { s ->
-                        val cx = s.x * pw
-                        val cy = s.y * ph
+                        val cx = photoRect.left + s.x * pw
+                        val cy = photoRect.top + s.y * ph
                         val half = maxOf(minStickerTouch, s.sizeFraction * baseSide * 0.65f)
                         hypot(down.position.x - cx, down.position.y - cy) <= half
                     }
@@ -938,9 +945,11 @@ fun StickerCanvasOverlay(
 
                                 if (pastSlop && (pan != Offset.Zero || zoom != 1f || rot != 0f)) {
                                     currentOnUpdate(hit.id) { s ->
+                                        val nextCx = (photoRect.left + s.x * pw + pan.x).coerceIn(edgePadX, cw - edgePadX)
+                                        val nextCy = (photoRect.top + s.y * ph + pan.y).coerceIn(edgePadY, ch - edgePadY)
                                         s.copy(
-                                            x = (s.x + pan.x / pw).coerceIn(0.03f, 0.97f),
-                                            y = (s.y + pan.y / ph).coerceIn(0.03f, 0.97f),
+                                            x = (nextCx - photoRect.left) / pw,
+                                            y = (nextCy - photoRect.top) / ph,
                                             sizeFraction = (s.sizeFraction * zoom).coerceIn(0.06f, 0.55f),
                                             rotationDeg = (s.rotationDeg + rot) % 360f
                                         )
@@ -963,9 +972,9 @@ fun StickerCanvasOverlay(
                         var totalMove = 0f
                         while (true) {
                             val event = awaitPointerEvent()
-                            val ch = event.changes.firstOrNull { it.id == down.id }
-                            if (ch != null) {
-                                totalMove += hypot(ch.position.x - ch.previousPosition.x, ch.position.y - ch.previousPosition.y)
+                            val chPtr = event.changes.firstOrNull { it.id == down.id }
+                            if (chPtr != null) {
+                                totalMove += hypot(chPtr.position.x - chPtr.previousPosition.x, chPtr.position.y - chPtr.previousPosition.y)
                             }
                             if (event.changes.none { it.pressed }) {
                                 if (totalMove <= slop && event.changes.none { it.isConsumed }) {
@@ -982,8 +991,8 @@ fun StickerCanvasOverlay(
         val selected = stickers.firstOrNull { it.id == selectedId }
         if (selected != null) {
             val boxPx = boxSizeFor(selected)
-            val cx = selected.x * pw
-            val cy = selected.y * ph
+            val cx = photoRect.left + selected.x * pw
+            val cy = photoRect.top + selected.y * ph
             val left = cx - boxPx / 2f
             val top = cy - boxPx / 2f
 
@@ -1001,8 +1010,8 @@ fun StickerCanvasOverlay(
 
             val badgePx = with(density) { 26.dp.toPx() }
             val handlePx = with(density) { 28.dp.toPx() }
-            val maxX = (pw - badgePx).roundToInt().coerceAtLeast(0)
-            val maxY = (ph - badgePx).roundToInt().coerceAtLeast(0)
+            val maxX = (cw - badgePx).roundToInt().coerceAtLeast(0)
+            val maxY = (ch - badgePx).roundToInt().coerceAtLeast(0)
 
             // Top-left: Bring to front ↑ (when multiple stickers exist)
             if (stickers.size > 1) {
@@ -1045,8 +1054,8 @@ fun StickerCanvasOverlay(
                 modifier = Modifier
                     .offset {
                         IntOffset(
-                            (left + boxPx - handlePx / 2f).roundToInt().coerceIn(0, (pw - handlePx).roundToInt().coerceAtLeast(0)),
-                            (top + boxPx - handlePx / 2f).roundToInt().coerceIn(0, (ph - handlePx).roundToInt().coerceAtLeast(0))
+                            (left + boxPx - handlePx / 2f).roundToInt().coerceIn(0, (cw - handlePx).roundToInt().coerceAtLeast(0)),
+                            (top + boxPx - handlePx / 2f).roundToInt().coerceIn(0, (ch - handlePx).roundToInt().coerceAtLeast(0))
                         )
                     }
                     .size(28.dp)
