@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -32,9 +34,12 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,38 +63,69 @@ fun TitleEditorDialog(
 ) {
     var draft by remember(initialTitle) { mutableStateOf(initialTitle) }
     var overflow by remember { mutableStateOf(false) }
+    var emptyTitleError by remember { mutableStateOf(false) }
     var colorPickerTarget by remember { mutableStateOf<Int?>(null) } // 0 = banner, 1 = text
     var showCustomGradientPicker by remember { mutableStateOf(false) }
+    val titleFocusRequester = remember { FocusRequester() }
 
     if (colorPickerTarget != null) {
         val isBanner = colorPickerTarget == 0
         val initColor = if (isBanner) draft.bannerColor else draft.textColor
-        AlertDialog(
+        Dialog(
             onDismissRequest = { colorPickerTarget = null },
-            containerColor = Dark800,
-            title = { Text(if (isBanner) "Pick Banner Color" else "Pick Text Color", color = White) },
-            text = {
-                Column {
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .heightIn(max = 640.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Dark800)
+                    .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(22.dp))
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (isBanner) "Pick Banner Color" else "Pick Text Color",
+                        color = White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
                     Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(initColor)
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    ColorSpectrumPicker(
-                        initialColor = initColor,
-                        onColorChanged = { picked ->
-                            draft = if (isBanner) draft.copy(bannerColor = picked, bannerGradient = null) else draft.copy(textColor = picked)
-                        }
-                    )
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(Dark700)
+                            .clickable { colorPickerTarget = null },
+                        contentAlignment = Alignment.Center
+                    ) { Text("✕", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { colorPickerTarget = null }) { Text("Done", color = Pink500) }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(initColor)
+                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(10.dp))
+                )
+                ColorSpectrumPicker(
+                    initialColor = initColor,
+                    onColorChanged = { picked ->
+                        draft = if (isBanner) draft.copy(bannerColor = picked, bannerGradient = null) else draft.copy(textColor = picked)
+                    }
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(AppGradient)
+                        .clickable { colorPickerTarget = null }
+                        .padding(horizontal = 24.dp, vertical = 10.dp)
+                ) { Text("Done", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
             }
-        )
+        }
     }
 
     if (showCustomGradientPicker) {
@@ -115,58 +151,113 @@ fun TitleEditorDialog(
             draft = draft.copy(bannerGradient = BorderStyle.GradientPattern(listOf(gradC1, gradC2), "Custom", gradDir))
         }
 
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showCustomGradientPicker = false },
-            containerColor = Dark800,
-            title = { Text("Custom Banner Gradient", color = White) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .heightIn(max = 680.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Dark800)
+                    .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(22.dp))
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Custom Banner Gradient",
+                        color = White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(Dark700)
+                            .clickable { showCustomGradientPicker = false },
+                        contentAlignment = Alignment.Center
+                    ) { Text("✕", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(42.dp)
+                            .height(46.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(customGrad.toBrush(radialCornerRadius = 600f))
                             .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(10.dp))
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         listOf(0 to Pair("Color 1", gradC1), 1 to Pair("Color 2", gradC2)).forEach { (idx, info) ->
                             val sel = activeStop == idx
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .height(42.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (sel) Pink500.copy(alpha = 0.24f) else Dark700)
                                     .border(1.5.dp, if (sel) Pink500 else Color(0x28FFFFFF), RoundedCornerShape(10.dp))
                                     .clickable { activeStop = idx }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    .padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Box(
                                     Modifier
-                                        .size(18.dp)
+                                        .size(20.dp)
                                         .clip(CircleShape)
                                         .background(info.second)
                                         .border(1.dp, White, CircleShape)
                                 )
-                                Text(info.first, color = White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    info.first,
+                                    color = White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        dirOptions.forEach { (dirVal, label) ->
-                            val sel = gradDir == dirVal
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (sel) SettingsAccent else Dark700)
-                                    .clickable { gradDir = dirVal }
-                                    .padding(vertical = 7.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(label, color = White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        dirOptions.chunked(2).forEach { rowItems ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                rowItems.forEach { (dirVal, label) ->
+                                    val sel = gradDir == dirVal
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(40.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (sel) SettingsAccent else Dark700)
+                                            .border(1.dp, if (sel) SettingsAccent else Color(0x28FFFFFF), RoundedCornerShape(10.dp))
+                                            .clickable { gradDir = dirVal }
+                                            .padding(horizontal = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            label,
+                                            color = White,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -179,11 +270,17 @@ fun TitleEditorDialog(
                         )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showCustomGradientPicker = false }) { Text("Done", color = Pink500) }
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(AppGradient)
+                        .clickable { showCustomGradientPicker = false }
+                        .padding(horizontal = 24.dp, vertical = 10.dp)
+                ) { Text("Done", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
             }
-        )
+        }
     }
 
     Dialog(
@@ -261,14 +358,32 @@ fun TitleEditorDialog(
                             }
                         }
                     }
+
+                    if (!draft.isActive) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0x990D0D14))
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text("Sample preview", color = Subtle, fontSize = 9.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
                 }
 
                 // Title input
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedTextField(
                         value = draft.text,
-                        onValueChange = { draft = draft.copy(text = it.take(48)) },
+                        onValueChange = {
+                            draft = draft.copy(text = it.take(48))
+                            if (it.isNotBlank()) emptyTitleError = false
+                        },
                         singleLine = true,
+                        isError = emptyTitleError,
+                        label = { Text("Title Text", fontSize = 12.sp) },
                         placeholder = { Text("Type title above collage...", color = Subtle, fontSize = 14.sp) },
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 6.dp)) {
@@ -286,14 +401,27 @@ fun TitleEditorDialog(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = White,
                             unfocusedTextColor = White,
+                            focusedLabelColor = Pink500,
+                            unfocusedLabelColor = Subtle,
+                            errorLabelColor = Color(0xFFFF6B8B),
                             focusedBorderColor = Pink500,
                             unfocusedBorderColor = Surface,
+                            errorBorderColor = Color(0xFFFF6B8B),
                             cursorColor = Pink500
                         ),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(titleFocusRequester)
                     )
 
-                    if (overflow) {
+                    if (emptyTitleError) {
+                        Text(
+                            "Enter title text above to add it to your collage.",
+                            color = Color(0xFFFF6B8B),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    } else if (overflow) {
                         Text(
                             "Title is long — shorten slightly or pick Small so it doesn't clip.",
                             color = Color(0xFFFFB74D),
@@ -442,6 +570,7 @@ fun TitleEditorDialog(
                                         .clip(CircleShape)
                                         .background(Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)))
                                         .border(2.5.dp, if (isCustomGradient) White else Color(0x44FFFFFF), CircleShape)
+                                        .semantics { contentDescription = "Custom banner gradient" }
                                         .clickable { showCustomGradientPicker = true },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -521,7 +650,14 @@ fun TitleEditorDialog(
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
                         .background(AppGradient)
-                        .clickable { onApply(draft) }
+                        .clickable {
+                            if (draft.isActive || initialTitle.isActive) {
+                                onApply(draft)
+                            } else {
+                                emptyTitleError = true
+                                runCatching { titleFocusRequester.requestFocus() }
+                            }
+                        }
                         .padding(horizontal = 26.dp, vertical = 12.dp)
                 ) { Text("Apply Title", color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
             }

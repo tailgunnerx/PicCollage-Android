@@ -123,17 +123,17 @@ fun computeCanvasRegions(
     if (!hasTitle) {
         return CanvasRegions(null, PxRect(0f, 0f, w, h))
     }
-    val pad = outerBorder.coerceIn(0f, minOf(w, h) * 0.2f)
-    val maxStripH = (h * 0.28f).coerceAtLeast(1f)
+    val pad = outerBorder.coerceIn(0f, minOf(w, h) * 0.18f)
+    val maxStripH = minOf((h * 0.30f).coerceAtLeast(1f), (h * 0.42f - pad).coerceAtLeast(1f))
     val minStripH = minOf(26f, maxStripH)
-    val stripH = (minOf(w, h) * stripFraction).coerceIn(minStripH, maxStripH)
+    val stripH = ((w * 0.45f + h * 0.55f) * stripFraction).coerceIn(minStripH, maxStripH)
     val titleRect = PxRect(
         left = pad,
         top = pad,
         right = maxOf(w - pad, pad + 1f),
         bottom = pad + stripH
     )
-    val photoTop = (titleRect.bottom + pad * 0.25f).coerceAtMost(h * 0.36f)
+    val photoTop = maxOf(titleRect.bottom + pad * 0.25f, titleRect.bottom).coerceAtMost(h * 0.48f)
     val photoRect = PxRect(0f, photoTop, w, maxOf(h, photoTop + 1f))
     return CanvasRegions(titleRect, photoRect)
 }
@@ -160,7 +160,9 @@ fun computeAutoCanvasRatio(
             logRatios.add(ln(desiredCanvasRatio.toDouble()))
         }
     }
-    if (logRatios.isEmpty()) return 1f
+    if (logRatios.isEmpty()) {
+        return if (hasTitle) (1f / (1f + titleStripFraction)).coerceIn(0.25f, 4f) else 1f
+    }
     var r = exp(logRatios.average()).toFloat().coerceIn(0.25f, 4f)
 
     // Refine canvas ratio so actual pixel cell aspect ratios account for outer/inner spacing & title strip.

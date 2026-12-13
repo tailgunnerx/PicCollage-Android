@@ -109,4 +109,15 @@ class CollageLayoutsTest {
         assertEquals(8, BannerStyle.entries.size)
         assertTrue(labels.all { it.startsWith("3D ") })
     }
+
+    @Test
+    fun titleStripScalesAcrossPortraitSquareAndWideWithoutOverlappingPhotos() {
+        val sizes = listOf(1080f to 1080f, 1920f to 1080f, 1080f to 1920f)
+        sizes.forEach { (w, h) ->
+            val regions = computeCanvasRegions(w, h, hasTitle = true, outerBorder = 40f, stripFraction = TitleSize.LARGE.stripFraction)
+            val title = regions.titleRect!!
+            assertTrue("photoRect top should never sit above title bottom on ${w}x$h", regions.photoRect.top >= title.bottom)
+            assertTrue("title should occupy a readable strip on ${w}x$h", title.height >= minOf(w, h) * 0.13f)
+        }
+    }
 }

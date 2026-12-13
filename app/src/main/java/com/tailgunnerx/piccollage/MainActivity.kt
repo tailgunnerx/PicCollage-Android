@@ -49,6 +49,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -1157,6 +1159,7 @@ fun CollagePreview(
                         with(density) { regions.titleRect.width.toDp() },
                         with(density) { regions.titleRect.height.toDp() }
                     )
+                    .semantics { contentDescription = "Title banner: ${decorations.title.text}" }
                     .clickable(onClick = onEditTitle)
             )
         }

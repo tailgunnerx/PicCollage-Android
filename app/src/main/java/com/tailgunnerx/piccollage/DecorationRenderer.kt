@@ -557,7 +557,7 @@ private fun layoutTitleText(rect: PxRect, title: TitleDecoration, trimmed: Strin
     }
 
     val baseSize = (h * title.size.scale).coerceAtLeast(10f)
-    val minSize = baseSize * 0.62f
+    val minSize = baseSize * 0.52f
     var chosenSize = baseSize
     var lines: List<String> = emptyList()
     var overflow = false
@@ -570,7 +570,7 @@ private fun layoutTitleText(rect: PxRect, title: TitleDecoration, trimmed: Strin
         overflow = wrapped.second
         chosenSize = candidate
         val totalTextH = lines.size * (candidate * 1.12f)
-        if (!overflow && totalTextH <= h * 0.80f) break
+        if (!overflow && totalTextH <= h * 0.68f) break
     }
     textPaint.textSize = chosenSize
     val maxLineW = lines.maxOfOrNull { textPaint.measureText(it) } ?: 0f
