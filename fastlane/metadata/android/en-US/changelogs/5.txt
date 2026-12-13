@@ -1,2 +1,2 @@
-• Added Title & Banner studio popout (Capsule, Ribbon, Full Bar, Ticket, Neon Rim, Plain) with 4 fonts, solid & gradient fills (#6)
-• Added inline Stickers & Emoji bar with smooth drag, corner resize/rotate handle, layering, and session privacy (#6)
+• Added Title & Banner studio popout with 8 3D styles (Pill, Ribbon, Block, Glass, Ticket, Neon, Bar, 3D Text), 4 fonts, custom colors & custom/preset gradients (#6)
+• Added inline Stickers & Emoji bar with smooth drag, corner resize/rotate handle, and session privacy (#6)

@@ -124,7 +124,9 @@ fun computeCanvasRegions(
         return CanvasRegions(null, PxRect(0f, 0f, w, h))
     }
     val pad = outerBorder.coerceIn(0f, minOf(w, h) * 0.2f)
-    val stripH = (minOf(w, h) * stripFraction).coerceIn(26f, h * 0.28f)
+    val maxStripH = (h * 0.28f).coerceAtLeast(1f)
+    val minStripH = minOf(26f, maxStripH)
+    val stripH = (minOf(w, h) * stripFraction).coerceIn(minStripH, maxStripH)
     val titleRect = PxRect(
         left = pad,
         top = pad,

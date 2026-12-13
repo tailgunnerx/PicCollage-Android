@@ -82,4 +82,31 @@ class CollageLayoutsTest {
         assertEquals(200f, p.dstHeight, 0.01f)
         assertEquals(150f, p.dstTop, 0.01f)
     }
+
+    @Test
+    fun bannerWidthClampNeverThrowsOnCompactOrTinySizes() {
+        // Exact thumbnail dimensions that previously triggered min > max on PLAQUE
+        val w = clampBannerWidth(desired = 180f, minDesired = 178.5f, maxAllowed = 171.36f)
+        assertEquals(171.36f, w, 0.01f)
+        assertEquals(1f, clampBannerWidth(100f, 50f, 0f), 0.01f)
+        assertEquals(1f, clampBannerWidth(100f, 50f, -10f), 0.01f)
+        assertEquals(50f, clampBannerWidth(10f, 50f, 200f), 0.01f)
+    }
+
+    @Test
+    fun computeCanvasRegionsHandlesTinyCanvasSafely() {
+        listOf(1f, 10f, 40f, 92f).forEach { h ->
+            val regions = computeCanvasRegions(width = 180f, height = h, hasTitle = true, outerBorder = 12f)
+            assertTrue(regions.titleRect != null)
+            assertTrue(regions.photoRect.height >= 1f)
+        }
+    }
+
+    @Test
+    fun bannerStylesExcludeCloudAndContain3dDesigns() {
+        val labels = BannerStyle.entries.map { it.label }
+        assertTrue(labels.none { it.contains("Cloud", ignoreCase = true) })
+        assertEquals(8, BannerStyle.entries.size)
+        assertTrue(labels.all { it.startsWith("3D ") })
+    }
 }

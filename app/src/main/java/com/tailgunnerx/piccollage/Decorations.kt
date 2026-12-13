@@ -4,12 +4,14 @@ import android.graphics.Paint
 import androidx.compose.ui.graphics.Color
 
 enum class BannerStyle(val label: String) {
-    ROUNDED("Capsule"),
-    RIBBON("Ribbon"),
-    FULL_BAR("Full Bar"),
-    PLAQUE("Ticket"),
-    OUTLINE("Neon Rim"),
-    PLAIN("Plain Text")
+    ROUNDED("3D Pill"),
+    RIBBON("3D Ribbon"),
+    EXTRUDED("3D Block"),
+    GLASS("3D Glass"),
+    PLAQUE("3D Ticket"),
+    OUTLINE("3D Neon"),
+    FULL_BAR("3D Bar"),
+    PLAIN("3D Text")
 }
 
 enum class TitleFont(val label: String) {
