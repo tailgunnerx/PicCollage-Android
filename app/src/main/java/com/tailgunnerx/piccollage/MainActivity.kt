@@ -23,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -928,7 +929,8 @@ fun PicCollageApp() {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Save collage
-                val canSave = previewBitmaps.all { it != null } && !isSaving
+                val filledCount = previewBitmaps.count { it != null }
+                val canSave = canSaveCollage(filledCount, requiredCount, isSaving)
                 val doSave: () -> Unit = {
                     val snapshotDecorations = CollageDecorations(titleDecoration, stickers.toList())
                     scope.launch {
@@ -967,43 +969,91 @@ fun PicCollageApp() {
                     if (granted) doSave()
                     else Toast.makeText(context, "Storage permission is needed to save collages", Toast.LENGTH_SHORT).show()
                 }
-                Button(
-                    onClick = {
-                        if (!canSave) return@Button
-                        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
-                        ) {
-                            writePermLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                        } else {
-                            doSave()
-                        }
-                    },
-                    enabled = canSave,
+                val saveShape = RoundedCornerShape(14.dp)
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Transparent,
-                        disabledContainerColor = Surface
-                    )
+                        .height(56.dp)
+                        .pointerInput(canSave, isSaving, filledCount, requiredCount) {
+                            detectTapGestures {
+                                if (!canSave && !isSaving) {
+                                    Toast.makeText(
+                                        context,
+                                        saveBlockedMessage(filledCount, requiredCount),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(if (canSave) AppGradient else Brush.linearGradient(listOf(Surface, Surface))),
-                        contentAlignment = Alignment.Center
+                    Button(
+                        onClick = {
+                            if (!canSave) return@Button
+                            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                                ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                writePermLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                            } else {
+                                doSave()
+                            }
+                        },
+                        enabled = canSave,
+                        modifier = Modifier.fillMaxSize(),
+                        shape = saveShape,
+                        contentPadding = PaddingValues(0.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.Transparent,
+                            disabledContainerColor = Color.Transparent
+                        )
                     ) {
-                        if (isSaving) {
-                            CircularProgressIndicator(color = White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                        } else {
-                            Text(settings.e("💾", "Save Collage"), color = White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (canSave) {
+                                        Modifier.background(AppGradient, saveShape)
+                                    } else {
+                                        Modifier
+                                            .background(Dark700.copy(alpha = 0.6f), saveShape)
+                                            .border(1.dp, Subtle.copy(alpha = 0.25f), saveShape)
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSaving) {
+                                CircularProgressIndicator(color = White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text(
+                                    text = settings.e("💾", saveButtonText(filledCount, requiredCount)),
+                                    color = if (canSave) White else Subtle.copy(alpha = 0.7f),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+// ─── Save state helpers ──────────────────────────────────────────────────────
+
+internal fun canSaveCollage(filledCount: Int, requiredCount: Int, isSaving: Boolean): Boolean =
+    requiredCount > 0 && filledCount >= requiredCount && !isSaving
+
+internal fun saveButtonText(filledCount: Int, requiredCount: Int): String = when {
+    requiredCount > 0 && filledCount >= requiredCount -> "Save Collage"
+    filledCount <= 0 -> "Add photos to save"
+    else -> "Save Collage ($filledCount/$requiredCount)"
+}
+
+internal fun saveBlockedMessage(filledCount: Int, requiredCount: Int): String = when {
+    filledCount <= 0 -> "Add a photo first"
+    else -> {
+        val remaining = (requiredCount - filledCount).coerceAtLeast(1)
+        "Add $remaining more ${if (remaining == 1) "photo" else "photos"} to save ($filledCount/$requiredCount)"
     }
 }
 

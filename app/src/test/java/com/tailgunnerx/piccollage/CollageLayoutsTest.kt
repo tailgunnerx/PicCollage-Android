@@ -1,6 +1,7 @@
 package com.tailgunnerx.piccollage
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -132,5 +133,22 @@ class CollageLayoutsTest {
         assertEquals(TitleSize.MEDIUM.stripFraction, single.effectiveStripFraction, 0.001f)
         assertTrue(doubleLine.effectiveStripFraction > single.effectiveStripFraction)
         assertTrue(tripleLine.effectiveStripFraction > doubleLine.effectiveStripFraction)
+    }
+
+    @Test
+    fun saveStateReflectsEmptyPartialAndReadyCollage() {
+        assertFalse(canSaveCollage(filledCount = 0, requiredCount = 4, isSaving = false))
+        assertFalse(canSaveCollage(filledCount = 2, requiredCount = 4, isSaving = false))
+        assertFalse(canSaveCollage(filledCount = 0, requiredCount = 0, isSaving = false))
+        assertFalse(canSaveCollage(filledCount = 4, requiredCount = 4, isSaving = true))
+        assertTrue(canSaveCollage(filledCount = 4, requiredCount = 4, isSaving = false))
+
+        assertEquals("Add photos to save", saveButtonText(0, 4))
+        assertEquals("Save Collage (2/4)", saveButtonText(2, 4))
+        assertEquals("Save Collage", saveButtonText(4, 4))
+
+        assertEquals("Add a photo first", saveBlockedMessage(0, 4))
+        assertEquals("Add 2 more photos to save (2/4)", saveBlockedMessage(2, 4))
+        assertEquals("Add 1 more photo to save (3/4)", saveBlockedMessage(3, 4))
     }
 }

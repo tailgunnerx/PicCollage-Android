@@ -1,0 +1,1 @@
+• Visually disabled the Save Collage button on empty or incomplete collages with clear progress text and tap feedback ("Add a photo first") (#8)
