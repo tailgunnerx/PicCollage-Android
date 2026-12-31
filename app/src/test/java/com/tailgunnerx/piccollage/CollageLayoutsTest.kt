@@ -151,4 +151,55 @@ class CollageLayoutsTest {
         assertEquals("Add 2 more photos to save (2/4)", saveBlockedMessage(2, 4))
         assertEquals("Add 1 more photo to save (3/4)", saveBlockedMessage(3, 4))
     }
+
+    @Test
+    fun suggestLayoutForCountPicksPresetsAndCompactCustomGrids() {
+        assertEquals(SuggestedLayout(CollageType.CUSTOM, 1, 1), suggestLayoutForCount(1))
+        assertEquals(SuggestedLayout(CollageType.SPLIT_VERTICAL), suggestLayoutForCount(2))
+        assertEquals(SuggestedLayout(CollageType.BIG_LEFT), suggestLayoutForCount(3))
+        assertEquals(SuggestedLayout(CollageType.GRID_2X2), suggestLayoutForCount(4))
+        assertEquals(SuggestedLayout(CollageType.GRID_ASYMMETRIC), suggestLayoutForCount(5))
+        assertEquals(SuggestedLayout(CollageType.GRID_2X3), suggestLayoutForCount(6))
+        assertEquals(SuggestedLayout(CollageType.GRID_3X3), suggestLayoutForCount(9))
+
+        val for7 = suggestLayoutForCount(7)
+        assertEquals(CollageType.CUSTOM, for7.type)
+        assertTrue(for7.customCols!! * for7.customRows!! >= 7)
+
+        assertEquals(SuggestedLayout(CollageType.CUSTOM, 2, 4), suggestLayoutForCount(8))
+        assertEquals(SuggestedLayout(CollageType.CUSTOM, 3, 4), suggestLayoutForCount(12))
+        assertEquals(SuggestedLayout(CollageType.CUSTOM, 4, 4), suggestLayoutForCount(16))
+        assertEquals(SuggestedLayout(CollageType.CUSTOM, 5, 5), suggestLayoutForCount(25))
+        assertEquals(SuggestedLayout(CollageType.CUSTOM, 5, 5), suggestLayoutForCount(40))
+    }
+
+    @Test
+    fun isImageDocumentAcceptsMimeTypesAndExtensions() {
+        assertTrue(isImageDocument("image/jpeg", "photo.bin"))
+        assertTrue(isImageDocument("IMAGE/PNG", null))
+        assertTrue(isImageDocument("application/octet-stream", "vacation.HEIC"))
+        assertTrue(isImageDocument(null, "clip.webp"))
+        assertFalse(isImageDocument("video/mp4", "movie.mp4"))
+        assertFalse(isImageDocument("application/pdf", "notes.pdf"))
+        assertFalse(isImageDocument(null, "noext"))
+    }
+
+    @Test
+    fun pickRandomImagesAvoidsDuplicatesWhenPoolSufficesAndFillsOtherwise() {
+        val rng = kotlin.random.Random(42)
+        val largePool = (1..10).toList()
+        val picked = pickRandomImages(largePool, 6, rng)
+        assertEquals(6, picked.size)
+        assertEquals(6, picked.toSet().size)
+        assertTrue(picked.all { it in largePool })
+
+        val smallPool = listOf("a", "b", "c")
+        val filled = pickRandomImages(smallPool, 9, rng)
+        assertEquals(9, filled.size)
+        assertTrue(filled.all { it in smallPool })
+        assertEquals(3, filled.count { it == "a" })
+
+        assertTrue(pickRandomImages(emptyList<String>(), 4, rng).isEmpty())
+        assertTrue(pickRandomImages(smallPool, 0, rng).isEmpty())
+    }
 }

@@ -37,6 +37,12 @@ data class ChangelogEntry(val version: String, val date: String, val notes: Stri
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        version = "1.6",
+        date = "2026-12-31",
+        notes = "• Added multi-image selection (Pick Photos) that loads up to 25 photos at once and automatically selects the best matching collage layout (#10)\n" +
+            "• Added folder random fill (From Folder) to auto-populate slots randomly from any folder with a Shuffle button to re-randomize (#9)"
+    ),
+    ChangelogEntry(
         version = "1.5",
         date = "2026-12-27",
         notes = "• Visually disabled the Save Collage button on empty or incomplete collages with clear slot progress text and helpful tap feedback (\"Add a photo first\") (#8)"

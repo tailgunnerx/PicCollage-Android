@@ -386,7 +386,88 @@ class CustomGridState(initialCols: Int = 3, initialRows: Int = 3) {
 
     companion object {
         const val MAX_LINES = 5
+        const val MAX_CELLS = MAX_LINES * MAX_LINES
         /** Smallest allowed cell size as a fraction of the canvas. */
         const val MIN_CELL = 0.08f
     }
+}
+
+/**
+ * Target layout suggested when a user picks multiple photos at once.
+ * When [customCols] and [customRows] are non-null, [type] is [CollageType.CUSTOM].
+ */
+data class SuggestedLayout(
+    val type: CollageType,
+    val customCols: Int? = null,
+    val customRows: Int? = null
+)
+
+/**
+ * Picks the best collage layout for [count] selected photos.
+ * Exact preset layouts are preferred for 2, 3, 4, 5, 6, and 9 photos.
+ * Other counts (1, 7, 8, 10..25) use the most compact custom grid with at least [count] cells
+ * (capped at [CustomGridState.MAX_CELLS]).
+ */
+fun suggestLayoutForCount(count: Int): SuggestedLayout {
+    val n = count.coerceIn(1, CustomGridState.MAX_CELLS)
+    return when (n) {
+        1 -> SuggestedLayout(CollageType.CUSTOM, customCols = 1, customRows = 1)
+        2 -> SuggestedLayout(CollageType.SPLIT_VERTICAL)
+        3 -> SuggestedLayout(CollageType.BIG_LEFT)
+        4 -> SuggestedLayout(CollageType.GRID_2X2)
+        5 -> SuggestedLayout(CollageType.GRID_ASYMMETRIC)
+        6 -> SuggestedLayout(CollageType.GRID_2X3)
+        9 -> SuggestedLayout(CollageType.GRID_3X3)
+        else -> {
+            var bestCols = CustomGridState.MAX_LINES
+            var bestRows = CustomGridState.MAX_LINES
+            var bestWaste = Int.MAX_VALUE
+            var bestDiff = Int.MAX_VALUE
+            for (cols in 1..CustomGridState.MAX_LINES) {
+                for (rows in cols..CustomGridState.MAX_LINES) {
+                    val total = cols * rows
+                    if (total < n) continue
+                    val waste = total - n
+                    val diff = rows - cols
+                    if (waste < bestWaste || (waste == bestWaste && diff < bestDiff)) {
+                        bestWaste = waste
+                        bestDiff = diff
+                        bestCols = cols
+                        bestRows = rows
+                    }
+                }
+            }
+            SuggestedLayout(CollageType.CUSTOM, customCols = bestCols, customRows = bestRows)
+        }
+    }
+}
+
+private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp")
+
+/** Returns true if a SAF document entry looks like a decodable image. */
+fun isImageDocument(mimeType: String?, displayName: String?): Boolean {
+    if (mimeType != null && mimeType.startsWith("image/", ignoreCase = true)) return true
+    val ext = displayName?.substringAfterLast('.', missingDelimiterValue = "")?.lowercase() ?: ""
+    return ext in IMAGE_EXTENSIONS
+}
+
+/**
+ * Selects [count] items randomly from [pool].
+ * Avoids duplicates whenever [pool] has at least [count] items; when [pool] is smaller,
+ * cycles through freshly shuffled passes until [count] items are collected.
+ */
+fun <T> pickRandomImages(
+    pool: List<T>,
+    count: Int,
+    random: kotlin.random.Random = kotlin.random.Random.Default
+): List<T> {
+    if (pool.isEmpty() || count <= 0) return emptyList()
+    if (pool.size >= count) return pool.shuffled(random).take(count)
+    val result = ArrayList<T>(count)
+    while (result.size < count) {
+        val pass = pool.shuffled(random)
+        val remaining = count - result.size
+        result.addAll(pass.take(remaining))
+    }
+    return result
 }

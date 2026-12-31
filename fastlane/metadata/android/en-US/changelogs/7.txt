@@ -1,0 +1,2 @@
+• Added multi-image selection (Pick Photos) that loads up to 25 photos at once and automatically selects the best matching collage layout (#10)
+• Added folder random fill (From Folder) to auto-populate slots randomly from any folder with a Shuffle button to re-randomize (#9)

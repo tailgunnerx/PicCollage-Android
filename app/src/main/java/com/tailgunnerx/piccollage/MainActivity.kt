@@ -2,6 +2,7 @@ package com.tailgunnerx.piccollage
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -9,6 +10,7 @@ import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
@@ -148,6 +150,38 @@ fun decodeSampledBitmap(context: Context, uri: Uri, maxDim: Int = 2400): Bitmap?
     }
     return Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
 }
+
+/**
+ * Lists image document URIs directly inside a SAF folder selected via [ActivityResultContracts.OpenDocumentTree].
+ */
+fun listImageUrisInTree(context: Context, treeUri: Uri): List<Uri> {
+    val treeDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return emptyList()
+    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
+    val projection = arrayOf(
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME
+    )
+    val uris = mutableListOf<Uri>()
+    runCatching {
+        context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            while (cursor.moveToNext()) {
+                val docId = if (idCol >= 0) cursor.getString(idCol) else null
+                val mime = if (mimeCol >= 0) cursor.getString(mimeCol) else null
+                val name = if (nameCol >= 0) cursor.getString(nameCol) else null
+                if (!docId.isNullOrBlank() && isImageDocument(mime, name)) {
+                    uris.add(DocumentsContract.buildDocumentUriUsingTree(treeUri, docId))
+                }
+            }
+        }
+    }
+    return uris
+}
+
+private fun recommendedMaxDim(photoCount: Int): Int = if (photoCount >= 9) 1400 else 2000
 
 fun BorderStyle.GradientPattern.toBrush(radialCornerRadius: Float): Brush = when (dir) {
     GradientDir.TOP_BOTTOM -> Brush.verticalGradient(colors)
@@ -291,6 +325,42 @@ fun PicCollageApp() {
     }
 
     var activeIndexToFill by remember { mutableStateOf(-1) }
+    var isLoadingPhotos by remember { mutableStateOf(false) }
+    var folderImageUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+
+    fun populateFromFolder(pool: List<Uri>, slotCount: Int) {
+        if (pool.isEmpty() || slotCount <= 0) {
+            Toast.makeText(context, "No images found in selected folder", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val selected = pickRandomImages(pool, slotCount)
+        val maxDim = recommendedMaxDim(selected.size)
+        scope.launch {
+            isLoadingPhotos = true
+            try {
+                val decoded = withContext(Dispatchers.IO) {
+                    selected.map { uri ->
+                        runCatching { decodeSampledBitmap(context, uri, maxDim) }.getOrNull()
+                    }
+                }
+                val loadedCount = decoded.count { it != null }
+                if (loadedCount == 0) {
+                    Toast.makeText(context, "Couldn't load images from folder", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                photos.clear()
+                decoded.forEach { bmp -> photos.add(bmp?.let { PhotoState(it) }) }
+                val msg = if (pool.size < slotCount) {
+                    "Filled $loadedCount/$slotCount slots (${pool.size} unique in folder)"
+                } else {
+                    "Filled $loadedCount photos from folder"
+                }
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            } finally {
+                isLoadingPhotos = false
+            }
+        }
+    }
 
     // Single-photo picker launcher
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -306,6 +376,78 @@ fun PicCollageApp() {
                         photos[target] = PhotoState(bmp)
                     }
                 } catch (_: Exception) {}
+            }
+        }
+    }
+
+    // Multi-photo picker launcher (#10): auto-selects a layout matching the picked count
+    val multiPhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetMultipleContents()
+    ) { uris: List<Uri> ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val totalPicked = uris.size
+        val toLoad = uris.take(CustomGridState.MAX_CELLS)
+        val maxDim = recommendedMaxDim(toLoad.size)
+        scope.launch {
+            isLoadingPhotos = true
+            try {
+                val decoded = withContext(Dispatchers.IO) {
+                    toLoad.mapNotNull { uri ->
+                        runCatching { decodeSampledBitmap(context, uri, maxDim) }.getOrNull()
+                    }
+                }
+                if (decoded.isEmpty()) {
+                    Toast.makeText(context, "Couldn't load selected photos", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val suggested = suggestLayoutForCount(decoded.size)
+                selectedType = suggested.type
+                if (suggested.customCols != null && suggested.customRows != null) {
+                    customGrid.changeCols(suggested.customCols)
+                    customGrid.changeRows(suggested.customRows)
+                }
+                photos.clear()
+                decoded.forEach { photos.add(PhotoState(it)) }
+                val layoutLabel = if (suggested.customCols != null && suggested.customRows != null) {
+                    "${suggested.customCols}×${suggested.customRows} grid"
+                } else {
+                    suggested.type.displayName
+                }
+                val msg = if (totalPicked > CustomGridState.MAX_CELLS) {
+                    "Loaded first ${decoded.size} of $totalPicked photos ($layoutLabel)"
+                } else {
+                    "Loaded ${decoded.size} ${if (decoded.size == 1) "photo" else "photos"} ($layoutLabel)"
+                }
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            } finally {
+                isLoadingPhotos = false
+            }
+        }
+    }
+
+    // Folder picker launcher (#9): selects a folder and randomly populates all slots
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri: Uri? ->
+        if (treeUri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                treeUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        scope.launch {
+            isLoadingPhotos = true
+            try {
+                val found = withContext(Dispatchers.IO) { listImageUrisInTree(context, treeUri) }
+                folderImageUris = found
+                if (found.isEmpty()) {
+                    Toast.makeText(context, "No images found in selected folder", Toast.LENGTH_SHORT).show()
+                } else {
+                    populateFromFolder(found, requiredCount)
+                }
+            } finally {
+                if (folderImageUris.isEmpty()) isLoadingPhotos = false
             }
         }
     }
@@ -467,7 +609,80 @@ fun PicCollageApp() {
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(12.dp))
+
+            // ── Quick photo source actions (#9 & #10) ────────────────────────
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Dark700)
+                        .border(1.dp, Subtle.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
+                        .clickable(enabled = !isLoadingPhotos) {
+                            multiPhotoPickerLauncher.launch("image/*")
+                        }
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        settings.e("🖼️", "Pick Photos"),
+                        color = if (isLoadingPhotos) Subtle else White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Dark700)
+                        .border(1.dp, Subtle.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
+                        .clickable(enabled = !isLoadingPhotos) {
+                            folderPickerLauncher.launch(null)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        settings.e("📁", if (folderImageUris.isEmpty()) "From Folder" else "Folder (${folderImageUris.size})"),
+                        color = if (isLoadingPhotos) Subtle else White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                if (folderImageUris.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (isLoadingPhotos) Dark700 else Pink500)
+                            .clickable(enabled = !isLoadingPhotos) {
+                                populateFromFolder(folderImageUris, requiredCount)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            settings.e("🔀", "Shuffle"),
+                            color = if (isLoadingPhotos) Subtle else White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                if (isLoadingPhotos) {
+                    CircularProgressIndicator(
+                        color = Pink500,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .align(Alignment.CenterVertically)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
 
             // ── Preview canvas ───────────────────────────────────────────────
             BoxWithConstraints(
