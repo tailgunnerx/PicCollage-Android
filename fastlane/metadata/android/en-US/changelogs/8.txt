@@ -1,0 +1,2 @@
+• Fixed multi-image auto-layout so picking any count (1–25) generates exact N cells with balanced rows (e.g., 7 photos → rows of 3, 2, 2) and no empty slots blocking Save (#10)
+• Kept auto-generated layouts session-only so your saved Custom grid dimensions and dragged line positions are never overwritten

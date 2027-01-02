@@ -37,6 +37,12 @@ data class ChangelogEntry(val version: String, val date: String, val notes: Stri
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        version = "1.7",
+        date = "2027-01-01",
+        notes = "• Fixed multi-image auto-layout so picking any count (1–25) generates exact N cells with balanced rows (e.g., 7 photos → rows of 3, 2, 2) and no empty slots blocking Save (#10)\n" +
+            "• Kept auto-generated layouts session-only so your saved Custom grid dimensions and dragged line positions are never overwritten"
+    ),
+    ChangelogEntry(
         version = "1.6",
         date = "2026-12-31",
         notes = "• Added multi-image selection (Pick Photos) that loads up to 25 photos at once and automatically selects the best matching collage layout (#10)\n" +

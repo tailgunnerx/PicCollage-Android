@@ -270,6 +270,7 @@ fun PicCollageApp() {
     }
 
     var selectedType by remember { mutableStateOf(CollageType.GRID_2X2) }
+    var autoLayoutCells by remember { mutableStateOf<List<CellRect>?>(null) }
     val photos = remember { mutableStateListOf<PhotoState?>() }
     var isSaving by remember { mutableStateOf(false) }
     var outerBorder by remember { mutableStateOf(8f) }
@@ -291,7 +292,7 @@ fun PicCollageApp() {
     val decorations = CollageDecorations(titleDecoration, stickers.toList())
 
     val spacing = BorderSpacing(outerBorder, hSpacing, vSpacing)
-    val cells = cellsFor(selectedType, customGrid)
+    val cells = autoLayoutCells ?: cellsFor(selectedType, customGrid)
     val requiredCount = cells.size
     val previewBitmaps = List(requiredCount) { photos.getOrNull(it) }
     val photoAspects = previewBitmaps.map { state ->
@@ -402,17 +403,10 @@ fun PicCollageApp() {
                 }
                 val suggested = suggestLayoutForCount(decoded.size)
                 selectedType = suggested.type
-                if (suggested.customCols != null && suggested.customRows != null) {
-                    customGrid.changeCols(suggested.customCols)
-                    customGrid.changeRows(suggested.customRows)
-                }
+                autoLayoutCells = suggested.autoCells
                 photos.clear()
                 decoded.forEach { photos.add(PhotoState(it)) }
-                val layoutLabel = if (suggested.customCols != null && suggested.customRows != null) {
-                    "${suggested.customCols}×${suggested.customRows} grid"
-                } else {
-                    suggested.type.displayName
-                }
+                val layoutLabel = suggested.label
                 val msg = if (totalPicked > CustomGridState.MAX_CELLS) {
                     "Loaded first ${decoded.size} of $totalPicked photos ($layoutLabel)"
                 } else {
@@ -537,17 +531,25 @@ fun PicCollageApp() {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 items(CollageType.entries) { type ->
+                    val chipCells = if (type == CollageType.CUSTOM && autoLayoutCells != null) {
+                        autoLayoutCells!!
+                    } else {
+                        cellsFor(type, customGrid)
+                    }
                     LayoutChip(
                         type = type,
-                        cells = cellsFor(type, customGrid),
+                        cells = chipCells,
                         isSelected = type == selectedType,
-                        onClick = { selectedType = type }
+                        onClick = {
+                            autoLayoutCells = null
+                            selectedType = type
+                        }
                     )
                 }
             }
 
             // ── Custom grid controls ─────────────────────────────────────────
-            if (selectedType == CollageType.CUSTOM) {
+            if (selectedType == CollageType.CUSTOM && autoLayoutCells == null) {
                 Spacer(Modifier.height(12.dp))
                 Column(
                     modifier = Modifier
@@ -737,7 +739,7 @@ fun PicCollageApp() {
                             selectedStickerId = null
                             showStickerBar = false
                         },
-                        customGrid = if (selectedType == CollageType.CUSTOM) customGrid else null,
+                        customGrid = if (selectedType == CollageType.CUSTOM && autoLayoutCells == null) customGrid else null,
                         onAddPhoto = { index ->
                             activeIndexToFill = index
                             photoPickerLauncher.launch("image/*")
@@ -806,7 +808,7 @@ fun PicCollageApp() {
                             .clip(RoundedCornerShape(20.dp))
                             .background(Dark700)
                             .clickable {
-                                if (selectedType == CollageType.CUSTOM) {
+                                if (selectedType == CollageType.CUSTOM && autoLayoutCells == null) {
                                     customGrid.fitStopsToPhotos(photoAspects)
                                 }
                                 updateSettings(settings.copy(aspect = AspectRatioOption.AUTO))

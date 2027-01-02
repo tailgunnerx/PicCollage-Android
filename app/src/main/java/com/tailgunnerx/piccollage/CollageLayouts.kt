@@ -394,24 +394,50 @@ class CustomGridState(initialCols: Int = 3, initialRows: Int = 3) {
 
 /**
  * Target layout suggested when a user picks multiple photos at once.
- * When [customCols] and [customRows] are non-null, [type] is [CollageType.CUSTOM].
+ * When [autoCells] is non-null, it defines a session-only exact-count layout that must
+ * NOT overwrite the user's persisted [CustomGridState].
  */
 data class SuggestedLayout(
     val type: CollageType,
-    val customCols: Int? = null,
-    val customRows: Int? = null
+    val autoCells: List<CellRect>? = null,
+    val label: String = type.displayName
 )
+
+/**
+ * Generates a balanced, full-coverage row layout containing **exact** [count] cells
+ * (no empty slots, no overlaps, covering [0..1] × [0..1]).
+ *
+ * Rows are chosen as close to square as possible, distributing remainder photos across
+ * the top rows so row counts differ by at most 1 (for example, 7 → rows of 3, 2, 2).
+ */
+fun exactCountCells(count: Int): List<CellRect> {
+    val n = count.coerceIn(1, CustomGridState.MAX_CELLS)
+    val rows = kotlin.math.ceil(kotlin.math.sqrt(n.toDouble())).toInt().coerceAtLeast(1)
+    val base = n / rows
+    val remainder = n % rows
+    return buildList(n) {
+        for (r in 0 until rows) {
+            val cols = base + if (r < remainder) 1 else 0
+            val top = r.toFloat() / rows
+            val bottom = (r + 1f) / rows
+            for (c in 0 until cols) {
+                val left = c.toFloat() / cols
+                val right = (c + 1f) / cols
+                add(CellRect(left, top, right, bottom))
+            }
+        }
+    }
+}
 
 /**
  * Picks the best collage layout for [count] selected photos.
  * Exact preset layouts are preferred for 2, 3, 4, 5, 6, and 9 photos.
- * Other counts (1, 7, 8, 10..25) use the most compact custom grid with at least [count] cells
- * (capped at [CustomGridState.MAX_CELLS]).
+ * All other counts (1, 7, 8, 10..25) produce a session-only balanced layout with
+ * **exact** [count] cells (capped at [CustomGridState.MAX_CELLS]).
  */
 fun suggestLayoutForCount(count: Int): SuggestedLayout {
     val n = count.coerceIn(1, CustomGridState.MAX_CELLS)
     return when (n) {
-        1 -> SuggestedLayout(CollageType.CUSTOM, customCols = 1, customRows = 1)
         2 -> SuggestedLayout(CollageType.SPLIT_VERTICAL)
         3 -> SuggestedLayout(CollageType.BIG_LEFT)
         4 -> SuggestedLayout(CollageType.GRID_2X2)
@@ -419,25 +445,8 @@ fun suggestLayoutForCount(count: Int): SuggestedLayout {
         6 -> SuggestedLayout(CollageType.GRID_2X3)
         9 -> SuggestedLayout(CollageType.GRID_3X3)
         else -> {
-            var bestCols = CustomGridState.MAX_LINES
-            var bestRows = CustomGridState.MAX_LINES
-            var bestWaste = Int.MAX_VALUE
-            var bestDiff = Int.MAX_VALUE
-            for (cols in 1..CustomGridState.MAX_LINES) {
-                for (rows in cols..CustomGridState.MAX_LINES) {
-                    val total = cols * rows
-                    if (total < n) continue
-                    val waste = total - n
-                    val diff = rows - cols
-                    if (waste < bestWaste || (waste == bestWaste && diff < bestDiff)) {
-                        bestWaste = waste
-                        bestDiff = diff
-                        bestCols = cols
-                        bestRows = rows
-                    }
-                }
-            }
-            SuggestedLayout(CollageType.CUSTOM, customCols = bestCols, customRows = bestRows)
+            val label = if (n == 1) "Single" else "$n-photo grid"
+            SuggestedLayout(CollageType.CUSTOM, autoCells = exactCountCells(n), label = label)
         }
     }
 }

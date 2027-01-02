@@ -153,24 +153,91 @@ class CollageLayoutsTest {
     }
 
     @Test
-    fun suggestLayoutForCountPicksPresetsAndCompactCustomGrids() {
-        assertEquals(SuggestedLayout(CollageType.CUSTOM, 1, 1), suggestLayoutForCount(1))
-        assertEquals(SuggestedLayout(CollageType.SPLIT_VERTICAL), suggestLayoutForCount(2))
-        assertEquals(SuggestedLayout(CollageType.BIG_LEFT), suggestLayoutForCount(3))
-        assertEquals(SuggestedLayout(CollageType.GRID_2X2), suggestLayoutForCount(4))
-        assertEquals(SuggestedLayout(CollageType.GRID_ASYMMETRIC), suggestLayoutForCount(5))
-        assertEquals(SuggestedLayout(CollageType.GRID_2X3), suggestLayoutForCount(6))
-        assertEquals(SuggestedLayout(CollageType.GRID_3X3), suggestLayoutForCount(9))
+    fun suggestLayoutForCountCreatesExactNonOverlappingFullCoverageForEveryCount1To25() {
+        val custom = CustomGridState(initialCols = 3, initialRows = 3)
+        val expectedPresets = mapOf(
+            2 to CollageType.SPLIT_VERTICAL,
+            3 to CollageType.BIG_LEFT,
+            4 to CollageType.GRID_2X2,
+            5 to CollageType.GRID_ASYMMETRIC,
+            6 to CollageType.GRID_2X3,
+            9 to CollageType.GRID_3X3
+        )
 
-        val for7 = suggestLayoutForCount(7)
-        assertEquals(CollageType.CUSTOM, for7.type)
-        assertTrue(for7.customCols!! * for7.customRows!! >= 7)
+        for (n in 1..CustomGridState.MAX_CELLS) {
+            val suggested = suggestLayoutForCount(n)
+            val cells = suggested.autoCells ?: cellsFor(suggested.type, custom)
 
-        assertEquals(SuggestedLayout(CollageType.CUSTOM, 2, 4), suggestLayoutForCount(8))
-        assertEquals(SuggestedLayout(CollageType.CUSTOM, 3, 4), suggestLayoutForCount(12))
-        assertEquals(SuggestedLayout(CollageType.CUSTOM, 4, 4), suggestLayoutForCount(16))
-        assertEquals(SuggestedLayout(CollageType.CUSTOM, 5, 5), suggestLayoutForCount(25))
-        assertEquals(SuggestedLayout(CollageType.CUSTOM, 5, 5), suggestLayoutForCount(40))
+            if (n in expectedPresets) {
+                assertEquals("Preset type for $n", expectedPresets[n], suggested.type)
+                assertNull("Preset should not use autoCells for $n", suggested.autoCells)
+            } else {
+                assertEquals("Auto layout type for $n", CollageType.CUSTOM, suggested.type)
+                assertTrue("Auto layout should use session-only autoCells for $n", suggested.autoCells != null)
+            }
+
+            // Exact cell count and Save enabled when all N photos are loaded
+            assertEquals("Exact cell count for $n", n, cells.size)
+            assertTrue("Save must be enabled when $n/$n filled", canSaveCollage(n, cells.size, isSaving = false))
+            if (n > 1) {
+                assertFalse("Save must remain disabled when ${n - 1}/$n filled", canSaveCollage(n - 1, cells.size, isSaving = false))
+            }
+
+            // Valid bounds & exact unit area coverage
+            var totalArea = 0.0
+            cells.forEachIndexed { idx, c ->
+                assertTrue("left < right for $n[$idx]", c.left < c.right)
+                assertTrue("top < bottom for $n[$idx]", c.top < c.bottom)
+                assertTrue("in [0,1] bounds for $n[$idx]", c.left >= -1e-5f && c.top >= -1e-5f && c.right <= 1f + 1e-5f && c.bottom <= 1f + 1e-5f)
+                totalArea += (c.right - c.left).toDouble() * (c.bottom - c.top).toDouble()
+            }
+            assertEquals("Full canvas area for $n", 1.0, totalArea, 1e-4)
+
+            // Zero overlaps between any pair of cells
+            for (i in cells.indices) {
+                for (j in i + 1 until cells.size) {
+                    val a = cells[i]
+                    val b = cells[j]
+                    val overlapW = minOf(a.right, b.right) - maxOf(a.left, b.left)
+                    val overlapH = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
+                    assertTrue("Cells $i and $j overlap for count $n", overlapW <= 1e-5f || overlapH <= 1e-5f)
+                }
+            }
+        }
+
+        // Clamps above MAX_CELLS (25) cleanly
+        val over = suggestLayoutForCount(40)
+        assertEquals(25, over.autoCells!!.size)
+
+        // Verify 7 photos produces rows of 3, 2, 2
+        val seven = suggestLayoutForCount(7).autoCells!!
+        val rowCounts7 = seven.groupBy { (it.top * 1000).toInt() }.toSortedMap().values.map { it.size }
+        assertEquals(listOf(3, 2, 2), rowCounts7)
+
+        // Verify 2160p Ultra export dimensions stay valid and even
+        val ultra7 = AppSettings(aspect = AspectRatioOption.AUTO, quality = ExportQuality.ULTRA)
+            .outputSize(autoRatio = computeAutoCanvasRatio(seven, List(7) { 4f / 3f }))
+        assertTrue(ultra7.width >= 2160 || ultra7.height >= 2160)
+        assertEquals(0, ultra7.width % 2)
+        assertEquals(0, ultra7.height % 2)
+    }
+
+    @Test
+    fun suggestLayoutNeverMutatesPersistedCustomGridState() {
+        val savedCustom = CustomGridState(initialCols = 2, initialRows = 5)
+        savedCustom.moveColStop(0, 0.12f)
+        val savedCols = savedCustom.colStops.toList()
+        val savedRows = savedCustom.rowStops.toList()
+
+        listOf(1, 7, 8, 11, 13, 14, 17, 18, 19, 21, 22, 23, 24, 25).forEach { n ->
+            val suggested = suggestLayoutForCount(n)
+            assertEquals(n, suggested.autoCells!!.size)
+        }
+
+        assertEquals(2, savedCustom.cols)
+        assertEquals(5, savedCustom.rows)
+        assertEquals(savedCols, savedCustom.colStops.toList())
+        assertEquals(savedRows, savedCustom.rowStops.toList())
     }
 
     @Test
